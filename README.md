@@ -18,6 +18,10 @@ La protección del texto antes de Groq/Gemini se configura en `config/privacy.ya
 
 Abre http://127.0.0.1:8502. Para acceder a las fuentes, inicia los servicios con `Start-Soc.ps1` y usa tu cuenta SOC. La configuración pública está en `config/analytics.yaml` y `config/datasets.yaml`; los registros locales quedan en `runs/`, excluido de Git.
 
+## Replicabilidad
+
+`scripts.analytics --check` valida la configuración y las huellas SHA-256 fijadas en `config/datasets.yaml`. `scripts.verify_replication` repite la corrida técnica con la misma semilla y confirma que no hay diferencias. `scripts.export_replication` empaqueta la evidencia publicable sin textos ni modelos. `scripts.soc_benchmark_eurepoc` ejecuta un benchmark externo con datos públicos reales de EuRepoC y su taxonomía nativa. El procedimiento, las huellas y los límites para el artículo están en [docs/REPLICABILIDAD.md](docs/REPLICABILIDAD.md).
+
 ## Fase 1 · Datos del SOC
 
 Para poblar Streamlit con actividad de demostración, ejecuta `.venv/Scripts/python.exe -m scripts.seed_streamlit_demo`. El seeder agrega 120 reportes identificados como DEMO mediante la API local, 640 casos sintéticos completos por semilla y ejecuciones efectivas de los módulos: 12 entrenamientos, 8 optimizaciones, evaluaciones, explicaciones, manifiestos, verificaciones e informes. Los modelos se ejecutan localmente; los proveedores cloud no intervienen y los datasets originales conservan sus huellas.

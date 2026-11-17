@@ -1,5 +1,15 @@
 # Cambios de SOC Report Router
 
+## Replicabilidad del entorno analítico · 2026-11-17
+
+- Huellas SHA-256 fijadas en `config/datasets.yaml` para VCDB, el piloto, EuRepoC y la simulación del artículo. Una instantánea distinta deja la fuente no disponible en Streamlit, y `scripts.analytics --check` la informa.
+- `scripts.verify_replication` repite la corrida técnica con la misma semilla, compara partición y resultado sin campos volátiles y guarda `runs/replication/verificacion.json`.
+- `scripts.export_replication` genera un paquete con manifiesto SHA-256 para depositar con el artículo. Seudonimiza las cuentas y excluye textos, copias de trabajo y modelos.
+- Benchmark externo `scripts.soc_benchmark_eurepoc` sobre EuRepoC 1.3.2 con su taxonomía nativa: protocolo 5×3 de Fase 2, una medición final en Prueba, líneas base, bootstrap por grupos y McNemar. F1 macro en Prueba 0,797 con regresión logística y 0,789 con SVM.
+- Cada corrida de Experimentación y Optuna registra `reproducibility` y Streamlit la muestra. Se marcan como no exactas las corridas con trials simultáneos, con corte por tiempo o con LLM.
+- Benchmark EuRepoC integrado en Streamlit (Experimentación → Benchmark externo EuRepoC), con ejecución auditada, verificación de huella, tablas, figura y descargas.
+- Guía, huellas y límites en `docs/REPLICABILIDAD.md`; pruebas en `tests/analytics/test_replication.py` y `test_benchmark_eurepoc.py`.
+
 ## Cierre de brechas operativas · 2026-11-03
 
 - Exportación de informes de casos restringida a Gestor y Administrador. Los permisos de descarga de auditoría se mantienen separados.

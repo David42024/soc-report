@@ -22,6 +22,12 @@ def main() -> int:
             from src.inference.services import SocApi
             catalog = DatasetCatalog(settings, SocApi(settings.api))
             print(f"Configuración válida. {len(catalog.sources)} fuentes registradas. Semilla {settings.seed}.")
+            pins = catalog.verify_pins()
+            for item in pins:
+                print(f"  {item['id']}: {item['status']}")
+            if any(item["status"] == "difiere" for item in pins):
+                print("Al menos una fuente fijada difiere de su huella SHA-256 registrada.", file=sys.stderr)
+                return 1
             return 0
         environment = {**os.environ, "PYTHONHASHSEED": str(settings.seed)}
         return subprocess.call([sys.executable, "-m", "streamlit", "run", str(settings.path(settings.ui.entrypoint)),

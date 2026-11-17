@@ -21,7 +21,8 @@ from src.reports.presentation import TableGuide
 from src.training.local import FAMILY_NAMES
 from src.training.runs import JobSpec
 from src.utils.errors import AnalyticsError
-from src.utils.streamlit_runtime import get_runtime, poll_task, render_guide, render_table, require_session, start_task
+from src.utils.streamlit_runtime import (get_runtime, poll_task, render_guide, render_reproducibility, render_table,
+                                         require_session, start_task)
 
 runtime = get_runtime()
 st.title("Optimización de experimentos SOC con Optuna")
@@ -128,6 +129,8 @@ if session.user.can("write"):
         validate = st.form_submit_button("Validar configuración", key="opt_validate")
     if parallel > 1:
         st.warning("Los trials concurrentes pueden completar en otro orden. TPE paralelo carece de reproducibilidad exacta de la secuencia.")
+    st.caption("Para un resultado reproducible usa 1 trial simultáneo y un tiempo máximo holgado. Si el tiempo corta un fold, "
+               "la corrida queda marcada como no reproducible porque el número de trials depende del equipo.")
     if cloud_mode:
         st.info("Groq/Gemini, el JSON estructurado, los límites de generación y el fallback conservan su configuración. Solo se optimizan prompts y umbrales admitidos. El costo facturado carece de telemetría disponible.")
         st.caption("El presupuesto del servidor permanece en cero hasta habilitación y autorización explícitas. Las revisiones no equivalen a probabilidades calibradas.")
@@ -227,6 +230,7 @@ if snapshot and snapshot["run_id"] == run_id and snapshot["studies"]:
         chart(function(study, options, runtime.settings), function.__name__)
     data = manager.monitor(run_id)
     if data["result"]:
+        render_reproducibility(data["result"])
         family = next(iter(data["result"]["families"].values()))
         render_table(*winners_table(family))
         render_table(*stability_table(family, options))

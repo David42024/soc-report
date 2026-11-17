@@ -4,6 +4,7 @@ datasets:
     name: VERIS VCDB original
     kind: vcdb_archive
     path: tmp/datasets-real/vcdb-f6f98c0.zip
+    sha256: 3882cbd28f587a6a0d39a68b68e8bbf64652e91530ce2a1e8d5be64cc7e8f385
     provenance: Incidentes públicos históricos; revisión y SHA-256 fijados en scripts/vcdb.py.
     labels: [action]
     preview_columns: [incident_id, security_incident]
@@ -12,6 +13,7 @@ datasets:
     name: Piloto VCDB revisado
     kind: json_cases
     path: integrations/dataset/vcdb-pilot.json
+    sha256: 3abbaa8a01988e819e87a7cf7fce7add86154cd7a1f6bb2f4738be62e2662665
     provenance: Paráfrasis en español de resúmenes retrospectivos; manifiesto original del proyecto.
     labels: [tipo, severidad, activo_afectado]
     preview_columns: [source_id, group, tipo, severidad, activo_afectado]
@@ -44,6 +46,7 @@ datasets:
     name: EuRepoC 1.3.2
     kind: csv
     path: tmp/datasets-real/eurepoc_global_dataset_1_3.csv
+    sha256: a88ae18a312d2877e70c37856c41e06096f93a13f1e9a306b4fae9eb1ad5c7ce
     revision: "1.3.2"
     provenance: Snapshot local ya existente; exploración previa en tmp/datasets-real/check_fit.py.
     labels: [incident_type]
@@ -53,6 +56,7 @@ datasets:
     name: Simulación del artículo
     kind: csv
     path: output/articulo-soc/supplementary/synthetic-cases.csv
+    sha256: 6d8c45c8c3bc801d1b2063d1909fdd3d0f073c14bb01bdadfb80bced0b3d71a0
     synthetic: true
     revision: "semilla 20261103"
     provenance: Simulación preexistente del artículo; valores asumidos, no observaciones operativas.

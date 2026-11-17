@@ -171,6 +171,9 @@ def _source(spec: DatasetSpec, **changes) -> DataSource:
     data = {"id": spec.id, "name": spec.name, "format": spec.kind, "location": spec.path or "FastAPI · PostgreSQL",
             "provenance": spec.provenance, "limitation": spec.limitation, "revision": spec.revision,
             "status": "disponible"}
+    if spec.sha256 and "sha256" in changes and changes["sha256"] != spec.sha256:
+        raise DatasetError("La huella SHA-256 de la fuente difiere de la fijada en el registro. "
+                           "Usa la instantánea original o actualiza el registro de forma documentada.")
     data.update(changes)
     return DataSource(**data)
 

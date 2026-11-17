@@ -219,3 +219,14 @@ def render_guide(guide: TableGuide) -> None:
     st.markdown("**Cómo leerlo**\n\n" + guide.how_to_read)
     st.markdown("**Hallazgo clave**\n\n" + guide.finding)
     st.caption("**Limitaciones**\n\n" + guide.limitations)
+
+
+def render_reproducibility(result: dict) -> None:
+    """Show whether a completed run can be reproduced exactly from its request and seed."""
+    status = result.get("reproducibility")
+    if status is None:
+        st.caption("Corrida anterior al registro de reproducibilidad. Repite la solicitud con la misma semilla para comprobarla.")
+    elif status["deterministic"]:
+        st.success("Reproducible: la misma solicitud, semilla, datos y versiones producen el mismo resultado.")
+    else:
+        st.warning("Reproducibilidad no exacta. " + " ".join(status["reasons"]))

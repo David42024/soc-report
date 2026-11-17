@@ -85,6 +85,22 @@ def prepare(spec: JobSpec, settings: AnalyticsSettings) -> Preparation:
     return Preparation(partition, folds, request_sha256=request_digest)
 
 
+def reproducibility(spec: JobSpec, results: dict) -> dict:
+    """State whether the same request, seed and data should reproduce this result exactly."""
+    reasons = []
+    if spec.cloud:
+        reasons.append("La inferencia LLM (Groq/Gemini) no garantiza respuestas idénticas entre ejecuciones.")
+    if spec.optimization and spec.optimization.parallel_trials > 1:
+        reasons.append(f"{spec.optimization.parallel_trials} trials simultáneos: el orden de finalización altera la secuencia de TPE.")
+    truncated = [f"{name} fold {row['fold']} ({len(row['trials'])}/{spec.trials})" for name, data in results.items()
+                 for row in data["folds"] if len(row["trials"]) < spec.trials]
+    if truncated:
+        reasons.append("El tiempo máximo cortó la búsqueda en " + ", ".join(truncated) +
+                       "; el número de trials depende de la velocidad del equipo.")
+    return {"deterministic": not reasons, "reasons": reasons,
+            "conditions": "Misma solicitud, semilla, manifiesto, código y versiones de software."}
+
+
 def verify_seal_location(settings: AnalyticsSettings, envelope: dict) -> None:
     """Verify the stamped location without opening the reserved artifact."""
     path = settings.path(settings.data.sealed_holdout_file)
@@ -190,7 +206,7 @@ def _execute(store: RunStore, run_id: str, verify_actor: Callable[[], None] | No
                 **{key: record[key] for key in ("phase", "schema_version", "run_id", "created_at", "mode", "request", "policy", "environment", "budget", "partition_sha256")},
                 "completed_at": utc(), "partition": partition.evidence(), "families": results,
                 "elapsed_seconds": monotonic() - started + prior_time, "flow_calls": state["flow_calls"],
-                "test_evaluations": 0,
+                "test_evaluations": 0, "reproducibility": reproducibility(spec, results),
             }
             report["content_sha256"] = content_hash(report)
             store.write(run_id, "result.json", report)
