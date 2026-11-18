@@ -196,7 +196,8 @@ for key, message in (
     ("eval_export_task", "Preparando el informe de evaluación…"),
 ):
     poll_task(runtime, key, message)
-    if error := st.session_state.get(key + "_error"):
+    # The comparison error belongs to one selected result and is shown next to its button.
+    if key != "eval_compare" and (error := st.session_state.get(key + "_error")):
         st.error(error)
 
 if completed := st.session_state.pop("eval_execute_result", None):
@@ -237,9 +238,18 @@ if choices:
     report = st.session_state.get("eval_result_result")
     if report and report["run_id"] == run_id:
         results_view(report)
-        if st.button("Comparar configuraciones de esta cohorte", key="eval_compare_button",
-                     disabled="eval_compare" in st.session_state):
-            launch("eval_compare", workspace.comparison, run_id, token)
+        selected = choices[run_id]
+        peers = sum(row.get("dataset_sha256") == selected.get("dataset_sha256") and row.get("target") == selected.get("target")
+                    for row in choices.values())
+        if peers >= 2:
+            if st.button("Comparar configuraciones de esta cohorte", key="eval_compare_button",
+                         disabled="eval_compare" in st.session_state):
+                st.session_state["eval_compare_scope"] = run_id
+                launch("eval_compare", workspace.comparison, run_id, token)
+            if st.session_state.get("eval_compare_scope") == run_id and (error := st.session_state.get("eval_compare_error")):
+                st.error(error)
+        else:
+            st.caption("La comparación pareada requiere al menos dos configuraciones evaluadas en la misma cohorte y objetivo.")
         comparison = st.session_state.get("eval_compare_result")
         if comparison and comparison["dataset_sha256"] == report["dataset_sha256"] and comparison["target"] == report["target"]:
             for rows, guide in comparison_tables(comparison):

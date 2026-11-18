@@ -94,6 +94,8 @@ def assert_protected(body):
     ("data:text/plain;base64,YWxpY2VAZXhhbXBsZS50ZXN0", "YWxpY2VAZXhhbXBsZS50ZXN0", "CONTENIDO_CODIFICADO"),
     ("Origen 8.8.8.8", "8.8.8.8", "IPV4_PUBLICA"),
     ("Servidor 10.0.0.7:443", "10.0.0.7", "IPV4_PRIVADA"),
+    ("El acceso vino desde la IP 10.0.0.5.", "10.0.0.5", "IPV4_PRIVADA"),
+    ("Origen 8.8.4.4. Luego se bloqueó.", "8.8.4.4", "IPV4_PUBLICA"),
     ("Origen 2001:4860:4860::8888", "2001:4860:4860::8888", "IPV6_PUBLICA"),
     ("MAC aa:bb:cc:dd:ee:ff", "aa:bb:cc:dd:ee:ff", "MAC"),
 ])

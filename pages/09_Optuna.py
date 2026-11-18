@@ -87,9 +87,14 @@ if session.user.can("write"):
     target = "tipo"
     if source == "real":
         target = st.selectbox("Objetivo supervisado", TARGETS, index=TARGETS.index(loaded.target) if loaded else 0, format_func=LABEL_NAMES.get, key=key("target"))
-        versions = [row["Versión"] for row in catalog["manifests"]]
+        ordered = sorted(catalog["manifests"], key=lambda row: row.get("Naturaleza") == "Sintética")
+        nature = {row["Versión"]: row.get("Naturaleza", "") for row in ordered}
+        versions = list(nature)
         if versions:
-            version = st.selectbox("Manifiesto de datos", versions, index=versions.index(loaded.manifest_version) if loaded and loaded.manifest_version in versions else 0, key=key("manifest"))
+            version = st.selectbox("Manifiesto de datos", versions, index=versions.index(loaded.manifest_version) if loaded and loaded.manifest_version in versions else 0,
+                                   format_func=lambda value: f"{value} · {nature[value]}" if nature[value] else value, key=key("manifest"))
+            if nature[version] == "Sintética":
+                st.caption("Manifiesto de demostración sintética: no contiene referencias humanas reales.")
             scope = version, target
             if st.session_state.get("opt_readiness_scope") != scope and "opt_readiness" not in st.session_state:
                 st.session_state["opt_readiness_scope"] = scope

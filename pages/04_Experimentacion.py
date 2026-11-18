@@ -150,7 +150,13 @@ def dataset_selection(mode: str, manifests: list[dict]) -> tuple[str, str, str |
     if not manifests:
         st.info("Publica un manifiesto desde Datos del SOC para consultar la disponibilidad de referencias.")
         return source, target, None, False
-    version = st.selectbox("Versión del manifiesto", [row["Versión"] for row in manifests], key="exp_version")
+    # Real manifests first (newest first within each group); synthetic demos stay selectable but labeled.
+    ordered = sorted(manifests, key=lambda row: row.get("Naturaleza") == "Sintética")
+    nature = {row["Versión"]: row.get("Naturaleza", "") for row in ordered}
+    version = st.selectbox("Versión del manifiesto", list(nature), key="exp_version",
+                           format_func=lambda value: f"{value} · {nature[value]}" if nature[value] else value)
+    if nature[version] == "Sintética":
+        st.caption("Manifiesto de demostración sintética: no contiene referencias humanas reales.")
     scope = version, target
     if st.session_state.get("exp_status_scope") != scope and "exp_status" not in st.session_state:
         st.session_state["exp_status_scope"] = scope
