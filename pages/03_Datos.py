@@ -2,26 +2,33 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import asdict
 from functools import partial
 import json
 from typing import Callable
 
 import streamlit as st
 
+from src.benchmark.eurepoc import partition as benchmark_partition, read_cases as benchmark_cases
+from src.data.dates import DATE_FIELDS
+from src.data.exploration import (
+    assisted_coverage, category_pairs, coverage_by_class, distinctive_terms, filter_audit, intensity_by_type, partition_overlaps, text_by_class, timeline,
+)
 from src.data.manifest import holdout_status
-from src.data.demo import demo_path, demo_summary, is_demo
-from src.data.models import DataRecord, DataSource, LABEL_NAMES, PROVENANCE_NAMES, SEVERITIES, TARGETS, TYPES
+from src.data.demo import HISTORY_VERSION, HISTORY_YEAR, SOURCE_ID, demo_summary, is_demo
+from src.data.models import DataRecord, DataSource, LABEL_NAMES, PROVENANCE_NAMES, SEVERITIES, TARGETS, TYPES, content_hash
 from src.data.quality import quality_checks
 from src.data.statistics import (
-    NATURE_NAMES, NUMERIC_NAMES, RecordFilters, coverage, frequencies, label_fields, numeric_summary,
+    NATURE_NAMES, NUMERIC_NAMES, RecordFilters, cohort_sizes, coverage, frequencies, label_fields, numeric_summary,
     numerical_values, page_slice, select_records, term_frequencies,
 )
 from src.data.workspace import DataView, DataWorkspace
 from src.reports.data_presentation import (
-    category_plot, coverage_comparison, coverage_plot, histogram, inventory_rows, length_comparison, missing_plot, record_rows, term_plot,
+    category_plot, coverage_comparison, coverage_plot, cross_heatmap, eda_export, histogram, inventory_rows, length_comparison, missing_plot, record_rows, term_plot,
 )
 from src.reports.figures import export_png
 from src.reports.presentation import TableGuide
+from src.utils.errors import DatasetError
 from src.utils.streamlit_runtime import get_runtime, poll_task, render_guide, render_table, require_session, start_task
 
 runtime = get_runtime()
@@ -49,12 +56,31 @@ def chart(figure_and_guide, key: str) -> None:
                        file_name=key + ".png", mime="image/png", key="data_png_" + key, on_click="ignore")
 
 
+def eda_context(sources, records: tuple[DataRecord, ...], filters: RecordFilters | None = None) -> dict:
+    selection = asdict(filters) if filters else {}
+    search = selection.pop("search", "").casefold().split()
+    if search:
+        selection["busqueda_sha256"] = content_hash(search)
+    return {"fuentes": [{"id": source.id, "nombre": source.name, "origen": source.provenance,
+                         "revision": source.revision, "sha256": source.sha256, "fuente_validada": source.verified_snapshot}
+                        for source in sources],
+            "filtros": selection, "registros_en_seleccion": len(records),
+            "seleccion_sha256": content_hash([(r.key, r.base_sha256, r.revision_sha256) for r in records])}
+
+
+def eda_table(rows: list[dict], guide: TableGuide, key: str, context: dict) -> None:
+    render_table(rows, guide)
+    if rows:
+        st.download_button("Descargar tabla JSON", data=partial(eda_export, rows, guide, context),
+                           file_name=key + ".json", mime="application/json", key="data_json_" + key, on_click="ignore")
+
+
 def catalog_view(view: DataView) -> None:
     sources = view.inventory.sources
     rows = inventory_rows(sources)
     available = sum(source.sha256 is not None for source in sources)
     render_table(rows, TableGuide("Inventario de fuentes del SOC", "Filas y columnas se muestran como conteos.",
-        "Compara formatos, revisiones y composición de las fuentes.",
+        "Fuente validada indica que el archivo coincide con su SHA-256 registrado. La cobertura indica la procedencia de las etiquetas.",
         f"{available} de {len(sources)} fuentes tienen una huella y lectura observadas.",
         "Una representación original y un índice pueden contener el mismo incidente. FastAPI entrega hasta 100 reportes recientes."))
     objective = st.selectbox("Objetivo de la comparación", TARGETS, format_func=LABEL_NAMES.get, key="data_catalog_target")
@@ -62,7 +88,7 @@ def catalog_view(view: DataView) -> None:
     total = sum(row["Total (registros)"] for row in rows)
     human = sum(row["Referencia humana (registros)"] for row in rows)
     render_table(rows, TableGuide("Etiquetas disponibles y referencias por fuente", "Cada porcentaje usa el total de la fuente.",
-        "Lee por separado la cobertura observada y las etiquetas respaldadas por personas.",
+        "Compara la cobertura observada, las referencias humanas registradas y las etiquetas asistidas por IA.",
         f"{human} de {total} filas del inventario aportan una referencia humana para el objetivo seleccionado.",
         "Los totales suman representaciones de incidentes. Una predicción, sugerencia o simulación conserva su propia procedencia."))
     if total:
@@ -192,7 +218,7 @@ def detail(view: DataView, record: DataRecord) -> None:
     show_history(view, record)
 
 
-def explorer(view: DataView, source: DataSource) -> tuple[DataRecord, ...]:
+def record_filters(source: DataSource) -> RecordFilters:
     first, second, third = st.columns(3)
     suffix = "_" + source.id
     with first:
@@ -214,12 +240,12 @@ def explorer(view: DataView, source: DataSource) -> tuple[DataRecord, ...]:
                 value = optional_select(LABEL_NAMES[field], options, "data_filter_" + field + suffix)
                 if value is not None:
                     chosen.append((field, value))
-    return select_records(source.records, RecordFilters(search=query, nature=nature, review_state=state,
-                           partition=partition, provenance=provenance, native_labels=tuple(chosen)), view.groups.by_record)
+    return RecordFilters(search=query, nature=nature, review_state=state,
+                         partition=partition, provenance=provenance, native_labels=tuple(chosen))
 
 
 def explore_view(view: DataView, source: DataSource) -> None:
-    records = explorer(view, source)
+    records = select_records(source.records, record_filters(source), view.groups.by_record)
     first, second = st.columns(2)
     with first:
         size = st.selectbox("Registros por página", config.page_sizes, index=min(1, len(config.page_sizes) - 1), key="data_size")
@@ -270,7 +296,33 @@ def quality_view(view: DataView, source: DataSource | None) -> None:
 
 
 def statistics_view(view: DataView, source: DataSource) -> None:
-    records = explorer(view, source)
+    filters = record_filters(source)
+    records = select_records(source.records, filters, view.groups.by_record)
+    mode = st.selectbox("Análisis exploratorio", ("Frecuencias y distribuciones", "Cobertura por clase", "Filtros y duplicados",
+                                                "Cruces entre variables", "Texto por clase", "Tendencias"),
+                        key="data_eda_mode")
+    if mode == "Cobertura por clase":
+        coverage_view(view, source, records, filters)
+        return
+    if mode == "Filtros y duplicados":
+        filter_audit_view(view)
+        return
+    opened = tuple(record for record in records if record.partition != "reservado")
+    if mode == "Cruces entre variables":
+        crossing_view(opened, source, eda_context((source,), opened, filters))
+        return
+    if mode == "Texto por clase":
+        textual_view(opened, eda_context((source,), opened, filters))
+        return
+    if mode == "Tendencias":
+        timeline_view(records, eda_context((source,), records, filters))
+        return
+    if records:
+        render_table(cohort_sizes(records, view.groups.by_record), TableGuide(
+            "Tamaño y composición de las cohortes", "Conteos por naturaleza y partición declarada.",
+            "Compara filas con los identificadores originales distintos y con los grupos vinculados por el inventario.",
+            f"Hay {len(records)} registros en la selección de {source.name}.",
+            "Un incidente o grupo puede aparecer en varias filas. Los conteos de grupos por partición pueden solaparse."))
     rows = coverage(records)
     render_table(rows, TableGuide("Cobertura de anotaciones en la selección", "Conteos en registros y porcentajes sobre la selección.",
         "Compara los campos ausentes, los valores disponibles y su respaldo humano.",
@@ -282,9 +334,9 @@ def statistics_view(view: DataView, source: DataSource) -> None:
     fields.update({field: field.replace("_", " ").capitalize() for record in records for field in record.categories})
     if fields:
         field = st.selectbox("Variable categórica", list(fields), format_func=fields.get, key="data_categorical")
-        rows = frequencies(records, field)
+        rows = frequencies(records, field, view.groups.by_record)
         render_table(rows, TableGuide(f"Frecuencias de {fields[field]}", "Conteo y porcentaje sobre registros válidos de cada estrato.",
-            "Lee la naturaleza y procedencia para comparar etiquetas con el mismo significado.",
+            "Lee la naturaleza y procedencia para comparar etiquetas con el mismo significado. Cada grupo vinculado cuenta una vez por categoría.",
             f"Se observaron {len(rows)} combinaciones de categoría y procedencia.",
             "Las etiquetas múltiples cuentan una vez por categoría y pueden sumar más del 100 por ciento."))
         if rows:
@@ -333,6 +385,260 @@ def statistics_view(view: DataView, source: DataSource) -> None:
     st.caption("El análisis es descriptivo. Los muestreos y los incidentes compartidos limitan las comparaciones inferenciales.")
 
 
+def coverage_view(view: DataView, source: DataSource, records: tuple[DataRecord, ...], filters: RecordFilters) -> None:
+    all_sources = st.checkbox("Mostrar todas las fuentes", value=True, key="data_eda_all_sources")
+    scope = view.inventory.records() if all_sources else records
+    fields = tuple(dict.fromkeys((*TARGETS, *label_fields(scope))))
+    field = st.selectbox("Etiqueta que se va a perfilar", fields, format_func=LABEL_NAMES.get, key="data_eda_coverage_label")
+    context = {**(eda_context(view.inventory.sources, scope) if all_sources else eda_context((source,), scope, filters)),
+               "parametros": {"variable": field, "todas_las_fuentes": all_sources}}
+    rows = coverage_by_class(scope, view.groups.by_record, field)
+    names = {item.id: item.name for item in view.inventory.sources}
+    for row in rows:
+        row["Fuente"] = names[row["Fuente"]]
+    eda_table(rows, TableGuide("Cobertura por fuente, clase y partición", "Conteos de registros y grupos vinculados.",
+        "La procedencia y el estado de revisión acompañan cada clase. El porcentaje usa el total de la misma fuente, naturaleza y partición.",
+        f"Se analizaron {len(scope)} registros y se identificaron {len(rows)} combinaciones.",
+        "Las categorías múltiples pueden sumar más de 100 %. Los grupos son vínculos detectados por el inventario."),
+        "eda-cobertura", context)
+    assisted = assisted_coverage(scope)
+    if assisted:
+        eda_table(assisted, TableGuide("Estado de las etiquetas asistidas por IA", "Decisiones por campo y partición.",
+            "El total incluye las decisiones con etiqueta, ambiguas, insuficientes, ausentes y protegidas.",
+            f"Se registraron {sum(row['Total'] for row in assisted)} decisiones asistidas en la selección.",
+            "La revisión asistida se utiliza con alcance exploratorio."), "eda-revision-asistida",
+            {**context, "parametros": {"todas_las_fuentes": all_sources}})
+    if field in TARGETS and view.inventory.holdout.reserved_count:
+        reserve = view.inventory.holdout
+        status = reserve.review_status_by_target.get(field, {})
+        st.caption(f"Reserva · {reserve.reserved_count} candidatos · {reserve.preparation_pending} pendientes de preparación. "
+                   f"Con etiqueta {status.get('etiquetado', 0)} · evidencia insuficiente {status.get('insuficiente', 0)} · "
+                   f"ausencia explícita {status.get('ausente', 0)}.")
+
+
+def load_filter_audit() -> dict:
+    settings = runtime.settings
+    spec = runtime.catalog.source("eurepoc")
+    cases, summary = benchmark_cases(settings.path(spec.path), spec.sha256, min_groups_per_class=20, require_feasible=False)
+    if len(summary["classes"]) < 2:
+        return summary
+    try:
+        split, _ = benchmark_partition(cases, settings.training, settings.seed, summary["source_sha256"])
+    except DatasetError:
+        return summary
+    return {**summary, "partition": split.evidence()}
+
+
+def filter_audit_view(view: DataView) -> None:
+    records = view.inventory.records()
+    overlaps = partition_overlaps(records, view.groups.by_record)
+    eda_table(overlaps, TableGuide("Grupos vinculados entre particiones declaradas", "Conteos por par de particiones.",
+        "Usa los grupos compartidos y la similitud textual para priorizar la revisión de duplicados.",
+        f"Se observaron {len(overlaps)} pares de particiones declaradas y "
+        f"{view.similarity.cross_reserved_pairs} pares textuales candidatos entre la reserva y el resto.",
+        "La similitud señala candidatos. El mapa usa las particiones documentadas en las fuentes cargadas."),
+        "eda-solapamientos", eda_context(view.inventory.sources, records))
+    if "eurepoc" not in runtime.catalog.sources or is_demo(view.inventory):
+        return
+    if st.button("Auditar los filtros del benchmark EuRepoC", key="data_eda_audit_load",
+                 disabled="data_eda_audit" in st.session_state):
+        start("data_eda_audit", load_filter_audit)
+    if summary := st.session_state.get("data_eda_audit_result"):
+        steps, classes = filter_audit(summary)
+        context = {"fuentes": [{"id": "eurepoc", "origen": runtime.catalog.source("eurepoc").provenance,
+                                "sha256": summary["source_sha256"]}],
+                   "filtros": {"etiqueta_unica": True, "minimo_grupos_por_clase": 20},
+                   "registros_en_seleccion": summary["cases"], "grupos_en_seleccion": summary["groups"]}
+        eda_table(steps, TableGuide("Flujo de selección de EuRepoC", "Registros por paso y tipo de efecto.",
+            "Las exclusiones reducen la cohorte. La agrupación conserva los registros en un mismo grupo.",
+            f"De {summary['input_rows']} filas iniciales se conservaron {summary['cases']} registros en {summary['groups']} grupos.",
+            "La auditoría reproduce los filtros del benchmark de etiqueta única con un mínimo de 20 grupos por clase."),
+            "eda-filtros-eurepoc", context)
+        eda_table(classes, TableGuide("Distribución antes y después de los filtros", "Registros con cada tipo original.",
+            "Compara el soporte inicial de las clases con el que aporta la cohorte seleccionada.",
+            f"Se observaron {len(classes)} tipos en el archivo original o en la selección.",
+            "Los conteos de entrada se superponen donde un incidente tiene varias etiquetas."), "eda-clases-eurepoc", context)
+        if split := summary.get("partition"):
+            st.caption(f"Particiones EuRepoC · Desarrollo {split['development']['groups']} grupos · "
+                       f"Validación {split['validation']['groups']} · Prueba {split['test']['blocked_groups']} · 0 grupos compartidos.")
+
+
+def crossing_view(records: tuple[DataRecord, ...], source: DataSource, context: dict) -> None:
+    fields = {field: LABEL_NAMES[field] for field in dict.fromkeys((*label_fields(records), *TARGETS))}
+    fields.update({name: name.replace("_", " ").capitalize() for record in records for name in record.categories})
+    preferred = "tipo_fuente" if "tipo_fuente" in fields else "tipo"
+    left = st.selectbox("Variable del eje vertical", list(fields), index=list(fields).index(preferred),
+                        format_func=fields.get, key="data_eda_cross_y_" + source.id)
+    choices = [key for key in fields if key != left]
+    preferred_right = next((key for key in ("activo_fuente", "receiver_category", "severidad") if key in choices), choices[0])
+    right = st.selectbox("Variable del eje horizontal", choices, index=choices.index(preferred_right),
+                         format_func=fields.get, key=f"data_eda_cross_x_{source.id}_{left}")
+    reviewed = st.checkbox("Solo casos con revisión humana en ambos campos", value=False,
+                           key=f"data_eda_cross_reviewed_{source.id}_{left}_{right}")
+    samples = category_pairs(records, left, right, human_only=reviewed)
+    if not samples:
+        st.info("La selección carece de registros con ambos campos y la procedencia solicitada.")
+    else:
+        stratum = st.selectbox("Naturaleza y procedencia de ambos campos", list(samples),
+            format_func=lambda key: " · ".join((NATURE_NAMES[key[0]], *(PROVENANCE_NAMES.get(item, item) for item in key[1:]))),
+            key="data_eda_cross_stratum")
+        sample = samples[stratum]
+        counts, n = sample["counts"], sample["valid"]
+        rows = [{fields[left]: a, fields[right]: b, "Registros": count, "% de casos con ambos campos": round(100 * count / n, 2)}
+                for (a, b), count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
+        eda_table(rows, TableGuide("Frecuencias de las combinaciones", "Registros y porcentaje sobre el estrato.",
+            "Cada fila muestra una combinación observada. El denominador cuenta los registros con ambos campos.",
+            f"{n} de {sample['total']} registros de esta naturaleza aportan ambos valores con la procedencia elegida.",
+            "Un incidente con varias etiquetas puede aportar a más de una combinación."), "eda-cruces",
+            {**context, "denominador": n, "parametros": {"variables": [left, right], "estrato": stratum, "solo_revision_humana": reviewed}})
+        chart(cross_heatmap(counts, (fields[left], fields[right]), figures, min(config.chart_categories, 16)), "cruce_eda")
+    if source.id == "eurepoc" and any("weighted_intensity" in record.numbers for record in records):
+        rows = intensity_by_type(records, "weighted_intensity")
+        eda_table(rows, TableGuide("Intensidad ponderada por tipo original de EuRepoC", "Puntos del índice propio de la fuente.",
+            "Compara la mediana y los cuartiles de intensidad para cada tipo.",
+            f"Hay mediciones por tipo en {sum(row['n (registros)'] > 0 for row in rows)} categorías.",
+            "Un incidente multietiqueta puede aparecer en varias categorías."), "eda-intensidad-eurepoc", context)
+
+
+def textual_view(records: tuple[DataRecord, ...], context: dict) -> None:
+    fields = tuple(dict.fromkeys((*label_fields(records), "tipo")))
+    field = st.selectbox("Etiqueta para agrupar el texto", fields, format_func=LABEL_NAMES.get, key="data_eda_text_field")
+    rows = text_by_class(records, field)
+    context = {**context, "parametros": {"variable": field}}
+    eda_table(rows, TableGuide("Descripción protegida por clase", "Conteos y medianas en caracteres y palabras.",
+        "Compara longitud, textos modificados por protección y las señales de español e inglés por clase.",
+        f"Se analizaron {sum(bool(record.description) for record in records)} descripciones protegidas.",
+        "La señal de idioma es léxica y conserva los casos indeterminados. Las comparaciones con originales usan solo longitudes agregadas."),
+        "eda-texto", context)
+    strata = sorted({(r.nature, r.label(field).provenance) for r in records if r.label(field).values})
+    if not strata:
+        return
+    nature, provenance = st.selectbox("Estrato para comparar términos", strata, key="data_eda_text_prov",
+        format_func=lambda key: NATURE_NAMES[key[0]] + " · " + PROVENANCE_NAMES.get(key[1], key[1]))
+    comparable = tuple(r for r in records if r.nature == nature and r.label(field).provenance == provenance and r.label(field).values)
+    categories = sorted({value for record in comparable for value in record.label(field).values})
+    category = optional_select("Clase para términos distintivos", categories, "data_eda_term_class")
+    if category is not None:
+        terms = distinctive_terms(comparable, field, category, config.vocabulary)
+        eda_table(terms, TableGuide("Términos distintivos de la clase", "Presencia por documento y diferencia en puntos porcentuales.",
+            "Compara la proporción de documentos con cada término entre esta clase y los demás casos del mismo estrato.",
+            f"{len(terms)} términos comparables del vocabulario técnico aparecen en la clase.",
+            "Los términos se cuentan sobre textos protegidos. Con denominadores pequeños, la diferencia es inestable."),
+            "eda-terminos", {**context, "parametros": {"variable": field, "naturaleza": nature, "procedencia": provenance, "clase": category}})
+
+
+def timeline_view(records: tuple[DataRecord, ...], context: dict) -> None:
+    fields = [field for field in DATE_FIELDS if any(field in record.dates for record in records)]
+    if not fields:
+        st.info("Esta selección carece de fechas de incidente, publicación o recepción.")
+        return
+    field = st.selectbox("Fecha de referencia", fields, format_func=DATE_FIELDS.get, key="data_eda_timeline_date")
+    monthly = st.radio("Período", ("Año", "Mes"), horizontal=True, key="data_eda_timeline_unit") == "Mes"
+    series, completeness = timeline(records, field, monthly=monthly)
+    context = {**context, "parametros": {"fecha": field, "frecuencia": "mes" if monthly else "año"}}
+    eda_table(completeness, TableGuide("Cobertura y precisión de las fechas", "Registros por precisión y naturaleza.",
+        "El gráfico mensual usa registros con mes conocido. La serie anual incorpora las fechas con solo año.",
+        f"La serie cubre {sum(row['Registros'] for row in series)} de {len(records)} registros de la selección.",
+        "Las fechas de inicio, publicación, actualización y recepción describen hitos diferentes."),
+        "eda-cobertura-fechas", context)
+    if series:
+        st.line_chart(series, x="Período", y="Registros", color="Naturaleza")
+        eda_table(series, TableGuide("Serie de fechas", "Registros por período y naturaleza.",
+            "La frecuencia elegida determina qué precisiones de fecha ingresan en el conteo.",
+            f"Se observaron {len({row['Período'] for row in series})} períodos con registros.",
+            "Los períodos sin registros se omiten. Un período puede contener varios registros de un incidente."),
+            "eda-serie-fechas", context)
+
+
+def fetch_history(filters: dict, cursors: list, previous: dict | None, *, synthetic: bool) -> dict:
+    reader = workspace.demo_history_page if synthetic else workspace.history_page
+    page = reader({**filters, **(cursors[-1] or {}), "incluir_serie": previous is None}, token)
+    return {"filters": filters, "cursors": cursors, "page": page,
+            "series": page.get("serie") if previous is None else previous["series"],
+            "composition": page.get("distribucion") if previous is None else previous["composition"]}
+
+
+def history_view(*, synthetic: bool) -> None:
+    busy = "data_history_page" in st.session_state
+    fetch = partial(fetch_history, synthetic=synthetic)
+    if synthetic:
+        st.caption(f"DEMO · Recepciones, revisiones y derivaciones simuladas de enero a diciembre de {HISTORY_YEAR}.")
+    with st.form("data_history_filters"):
+        first, second = st.columns(2)
+        with first:
+            since = st.date_input("Recepción desde", value=None)
+            kind = optional_select("Tipo registrado", TYPES, "data_history_type")
+        with second:
+            until = st.date_input("Recepción hasta", value=None)
+            severity = optional_select("Severidad registrada", SEVERITIES, "data_history_severity")
+        real_only = not synthetic and st.checkbox("Solo reportes reales", value=True)
+        page_size = st.selectbox("Registros por página del histórico", config.page_sizes)
+        load = st.form_submit_button("Consultar histórico", disabled=busy)
+    if load:
+        if since and until and since > until:
+            st.error("La fecha inicial debe preceder a la final.")
+        else:
+            selection = {key: value for key, value in (("desde", since.isoformat() if since else None),
+                       ("hasta", until.isoformat() if until else None), ("tipo", kind), ("severidad", severity)) if value}
+            start("data_history_page", partial(fetch, {**selection, "limite": page_size, "solo_reales": real_only}, [None], None))
+    loaded = st.session_state.get("data_history_page_result")
+    if not loaded or busy:
+        return
+    filters, cursors, page, series, composition = (loaded[key] for key in ("filters", "cursors", "page", "series", "composition"))
+    if series:
+        st.line_chart(series, x="Período", y="Registros", color="Naturaleza")
+    total = sum(row["Registros"] for row in series or [])
+    source = ({"id": SOURCE_ID, "origen": "Generador local de recepciones simuladas", "revision": HISTORY_VERSION,
+               "semilla": runtime.settings.seed} if synthetic else
+              {"id": "operational_reports", "origen": "Recepciones y clasificaciones almacenadas en el SOC"})
+    context = {"fuentes": [source], "filtros": filters, "registros_en_seleccion": total,
+               "zona_horaria": "America/Lima", "sintetico": synthetic}
+    series_title = "Serie mensual del histórico sintético" if synthetic else "Serie mensual del histórico operativo"
+    eda_table(series or [], TableGuide(series_title, "Reportes, revisiones y derivaciones.",
+        "La serie cubre todo el intervalo consultado aunque el detalle esté paginado.",
+        f"Se registraron {total} recepciones en el intervalo.",
+        "Todos los eventos de esta serie son simulados." if synthetic else
+        "La fecha se agrupa según la recepción en Lima. DEMO se identifica en una serie propia cuando se incluye."),
+        "eda-demo-mensual" if synthetic else "eda-historico-mensual", context)
+    if composition:
+        period_mix(composition, context)
+    detail_rows = [{"Reporte": row["id"], "Recibido": row["recibido_at"], "Tipo": row["tipo"], "Severidad": row["severidad"],
+                    "Naturaleza": "DEMO" if row["demo"] else "Real", "Tipo revisado": row["tipo_revisado"],
+                    "Severidad revisada": row["severidad_revisada"]} for row in page["registros"]]
+    detail_guide = TableGuide("Registros históricos sintéticos" if synthetic else "Registros históricos",
+        f"Página {len(cursors)} en orden de recepción descendente.",
+        "La tabla muestra los tipos, severidades y revisiones simuladas." if synthetic else
+        "La tabla muestra la clasificación registrada y la corrección cuando exista.",
+        f"Esta página contiene {len(detail_rows)} registros.",
+        "El identificador desempata reportes recibidos en el mismo instante.")
+    if synthetic or session.user.can("report_export"):
+        eda_table(detail_rows, detail_guide, "eda-demo-pagina" if synthetic else "eda-historico-pagina",
+                  {**context, "parametros": {"pagina": len(cursors), "cursor": cursors[-1]}})
+    else:
+        render_table(detail_rows, detail_guide)
+    previous, forward = st.columns(2)
+    aggregate = {"series": series, "composition": composition}
+    if previous.button("Página anterior", disabled=len(cursors) == 1, key="data_history_previous"):
+        start("data_history_page", partial(fetch, filters, cursors[:-1], aggregate))
+    if forward.button("Página siguiente", disabled=page["siguiente"] is None, key="data_history_next"):
+        start("data_history_page", partial(fetch, filters, [*cursors, page["siguiente"]], aggregate))
+
+
+def period_mix(composition: list[dict], context: dict) -> None:
+    field = st.selectbox("Variable a comparar entre meses", ("tipo", "severidad"), format_func=LABEL_NAMES.get)
+    metric = st.radio("Medida de la serie mensual", ("% del período", "Registros"), horizontal=True)
+    rows = [row for row in composition if row["Variable"] == field]
+    series = [{**row, "Serie": f"{row['Clase']} · {row['Naturaleza']}"} for row in rows]
+    st.line_chart(series, x="Período", y=metric, color="Serie")
+    eda_table(rows, TableGuide("Composición mensual por clase", "Registros, total del mes y porcentaje por clase.",
+        "El denominador es el total de la misma naturaleza y mes después de aplicar los filtros. Las clases sin casos aportan cero en los meses con datos.",
+        f"Se comparan {len({row['Período'] for row in rows})} meses observados.",
+        "La distribución se generó para ejercitar los filtros y las comparaciones del EDA." if context["sintetico"] else
+        "La clasificación registrada proviene del sistema. Una variación con pocos casos puede ser inestable."),
+        "eda-demo-composicion" if context["sintetico"] else "eda-historico-composicion",
+        {**context, "parametros": {"variable": field, "medida_de_grafico": metric}})
+
+
 def manifests_view(view: DataView) -> None:
     status = holdout_status(view.inventory, view.groups)
     if is_demo(view.inventory):
@@ -355,7 +661,9 @@ def manifests_view(view: DataView) -> None:
                            mime="application/json", key="data_demo_download", on_click="ignore")
     else:
         rows = [{"Objetivo": LABEL_NAMES[key], "Prueba disponible": "Sí" if ready else "Pendiente",
-                 "Casos revisados de la reserva": status["reviewed_cases"] if key == "tipo" else None}
+                 "Referencias etiquetadas": sum(status["reviewed_counts_by_target"][key].values()),
+                 "Insuficientes": status["review_status_by_target"].get(key, {}).get("insuficiente"),
+                 "Ausencias explícitas": status["review_status_by_target"].get(key, {}).get("ausente")}
                 for key, ready in status["test_ready_by_target"].items()]
         render_table(rows, TableGuide("Estado de la prueba reservada por objetivo", "Casos en registros. La disponibilidad depende de evidencia de revisión.",
             "Consulta el resultado por objetivo antes de preparar experimentos.",
@@ -395,7 +703,7 @@ def change_data_mode() -> None:
 
 
 mode = st.radio("Datos a consultar", ("Fuentes existentes", "Demostración sintética"), horizontal=True,
-                index=1 if demo_path(runtime.settings).is_file() else 0, key="data_mode", on_change=change_data_mode,
+                key="data_mode", on_change=change_data_mode,
                 disabled="data_save" in st.session_state or "data_manifest" in st.session_state)
 demo_mode = mode == "Demostración sintética"
 if demo_mode:
@@ -408,6 +716,8 @@ for operation, label in (
     ("data_save", "Protegiendo la edición y registrando su autorización…"),
     ("data_history", "Consultando el historial…"),
     ("data_terms", "Contando términos técnicos en texto protegido…"),
+    ("data_eda_audit", "Reproduciendo los filtros y las particiones de EuRepoC…"),
+    ("data_history_page", "Consultando el histórico de reportes…"),
     ("data_manifest", "Calculando la huella y guardando el manifiesto…"),
     ("data_versions", "Consultando versiones guardadas…"),
     ("data_download", "Comprobando la huella de la versión…"),
@@ -434,9 +744,13 @@ if view is None:
     st.caption("Consulta las fuentes registradas con tu sesión del SOC.")
     st.stop()
 
-section = st.radio("Vista", ("Explorar", "Catálogo", "Calidad", "Estadística", "Manifiestos"), horizontal=True, key="data_section")
+history_section = "Histórico sintético" if demo_mode else "Histórico operativo"
+sections = ("Explorar", "Catálogo", "Calidad", "Estadística", "Manifiestos", history_section)
+section = st.radio("Vista", sections, horizontal=True, key="data_section")
 if section == "Catálogo":
     catalog_view(view)
+elif section == history_section:
+    history_view(synthetic=demo_mode)
 elif section == "Manifiestos":
     manifests_view(view)
 elif section == "Calidad":
@@ -448,11 +762,14 @@ elif section == "Calidad":
 else:
     sources = {item.id: item for item in view.inventory.sources}
     identifiers = list(sources)
-    index = identifiers.index("vcdb_pilot") if "vcdb_pilot" in sources else 0
+    index = next((identifiers.index(key) for key in ("vcdb_original", "eurepoc", "vcdb_pilot")
+                  if key in sources and sources[key].records), 0)
     source_id = st.selectbox("Fuente", identifiers, index=index, format_func=lambda key: sources[key].name, key="data_source")
     source = sources[source_id]
     if source.status != "disponible":
         st.warning("La fuente seleccionada figura como " + source.status + ".")
+    elif source.verified_snapshot:
+        st.caption("Fuente validada · el SHA-256 coincide con el registro del catálogo.")
     if section == "Explorar":
         explore_view(view, source)
     else:

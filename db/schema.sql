@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS bitacora (
 );
 
 CREATE INDEX IF NOT EXISTS reports_recibido_idx ON reports (recibido_at);
+CREATE INDEX IF NOT EXISTS reports_recibido_id_idx ON reports (recibido_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS bitacora_accion_idx ON bitacora (accion, ocurrido_at);
 
 CREATE TABLE IF NOT EXISTS users (

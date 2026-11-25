@@ -8,6 +8,8 @@ from uuid import uuid4
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import make_url
 
+from src.data.dates import reception_date
+
 from .config import ROOT
 from .backups import backup_database
 from .context import identity
@@ -54,6 +56,8 @@ class Database:
             @event.listens_for(self.engine, "connect")
             def sqlite_foreign_keys(connection, record):
                 connection.execute("PRAGMA foreign_keys = ON")
+                connection.create_function("soc_month_lima", 1, lambda value: (reception_date(value) or "")[:7],
+                                           deterministic=True)
 
     @contextmanager
     def session(self, *, write=False, schema_upgrade=False):

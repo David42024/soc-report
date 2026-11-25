@@ -383,12 +383,15 @@ def test_chat_privacy_failure_does_not_attempt_either_provider(tmp_path, monkeyp
     client.assert_not_called()
 
 
-def test_component_update_reuses_credentials_and_changes_only_source_code(monkeypatch, capsys):
+def test_component_update_adds_the_evaluation_field_and_preserves_other_settings(monkeypatch, capsys):
     from scripts import update_langflow_component as updater
     graph = json.loads((ROOT / "integrations/langflow/cybersecurity_classifier.json").read_text(encoding="utf-8-sig"))["data"]
-    template = next(n for n in graph["nodes"] if n["data"]["type"] == "SocCloudModel")["data"]["node"]["template"]
-    template["code"]["value"] = "# synthetic previous source"
-    original = deepcopy(graph)
+    definition = next(n for n in graph["nodes"] if n["data"]["type"] == "SocCloudModel")["data"]["node"]
+    expected = deepcopy(graph)
+    definition["template"]["code"]["value"] = "# synthetic previous source"
+    definition["template"].pop("evaluation_provider")
+    definition["field_order"].remove("evaluation_provider")
+    definition["metadata"]["code_hash"] = "previous"
     requests = []
     real_client = httpx.Client
     def handle(request):
@@ -406,7 +409,7 @@ def test_component_update_reuses_credentials_and_changes_only_source_code(monkey
         updater.update()  # A repeat must be idempotent.
     changed = next(n for n in graph["nodes"] if n["data"]["type"] == "SocCloudModel")["data"]["node"]["template"]
     assert changed["code"]["value"] == (ROOT / "integrations/langflow/cloud_classifier_model.py").read_text(encoding="utf-8")
-    changed["code"]["value"] = "# synthetic previous source"
-    assert graph == original
+    assert changed["evaluation_provider"]["value"] == ""
+    assert graph == expected
     assert requests.count(("PATCH", "/api/v1/flows/test-flow")) == 1
     assert "test-only-langflow-key" not in capsys.readouterr().out

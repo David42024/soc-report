@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from src.data.manifest import ManifestStore
 from src.data.models import LabelField
-from src.training.partition import Case, Partition, TestSeal, build_partition
+from src.training.partition import Case, Partition, TestSeal, build_partition, quotas
 from src.training.settings import TrainingSettings
 from src.utils.errors import DatasetError
 
@@ -36,6 +36,27 @@ def _test_counts(held: dict, target: LabelField) -> dict[str, int]:
     if any(not isinstance(label, str) or type(count) is not int or count <= 0 for label, count in counts.items()):
         raise DatasetError("El sello de Prueba contiene conteos de clase inválidos.")
     return counts
+
+
+def sealed_support(held: dict, target: LabelField, counts: dict[str, int]) -> None:
+    """Tie a target's labeled test subset to every documented reserved decision."""
+    version = held.get("review_schema_version", 1)
+    evaluated = sum(counts.values())
+    total = held["reviewed_cases"]
+    if type(total) is not int or not 0 < evaluated <= total:
+        raise ValueError
+    if version == 1 and target == "tipo" and evaluated == total:
+        return
+    if version == 2:
+        states = held["review_status_by_target"][target]
+        allowed = {"etiquetado", "insuficiente"}
+        if target == "activo_afectado":
+            allowed.add("ausente")
+        if (states.keys() <= allowed and all(type(value) is int and value > 0 for value in states.values())
+                and states.get("etiquetado") == evaluated and sum(states.values()) == total
+                and counts == _test_counts(held, target)):
+            return
+    raise ValueError
 
 
 def readiness(envelope: dict, target: LabelField, policy: TrainingSettings) -> dict:
@@ -65,6 +86,19 @@ def readiness(envelope: dict, target: LabelField, policy: TrainingSettings) -> d
             reasons.append("La prueba reservada carece de un sello de referencia verificable para este objetivo.")
         elif not test_counts or not SHA256.fullmatch(held.get("artifact_sha256") or ""):
             reasons.append("El sello requiere conteos de clase y una huella en un manifiesto actualizado.")
+        else:
+            try:
+                sealed_support(held, target, test_counts)
+            except (ValueError, TypeError, AttributeError, KeyError):
+                reasons.append("Los estados de referencia y los conteos del objetivo deben coincidir con el sello de Prueba.")
+            if set(labels) != set(test_counts):
+                reasons.append("Las clases anotadas de Desarrollo y Validación deben coincidir con las referencias de Prueba.")
+            else:
+                for label in sorted(labels):
+                    expected = quotas(labels[label] + test_counts[label], policy.ratios)[2]
+                    if test_counts[label] != expected:
+                        reasons.append(f"{label}: {test_counts[label]} casos sellados con {labels[label]} abiertos. "
+                                       f"La cuota del 15 % de este total requiere {expected} casos de Prueba.")
         if eligible and not content.get("development_snapshot_sha256"):
             reasons.append("Publica una nueva versión en Datos del SOC para vincular la copia protegida de candidatos.")
         return {
@@ -97,8 +131,9 @@ def real_partition(store: ManifestStore, envelope: dict, target: LabelField,
             raise ValueError
         held = content["holdout"]
         seal = TestSeal(held["artifact_sha256"], _test_counts(held, target), tuple(content["groups"]["reserved"]), "reserva_revisada")
-        if not seal.groups or sum(seal.counts.values()) != held["reviewed_cases"]:
+        if not seal.groups:
             raise ValueError
+        sealed_support(held, target, seal.counts)
     except (ValueError, ValidationError, KeyError, TypeError):
         raise DatasetError("La copia de candidatos o los conteos del sello difieren del manifiesto.") from None
     return build_partition(cases, policy, seed, envelope["content_sha256"], seal=seal, version=envelope["run_id"])

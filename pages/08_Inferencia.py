@@ -8,7 +8,8 @@ import streamlit as st
 
 from src.reports.figures import export_png
 from src.reports.inference_presentation import (
-    attempts_table, event_table, evidence_table, human_review_table, latency_figure, metrics_table, prediction_table, routing_table,
+    attempts_table, deadline_table, event_table, evidence_table, human_review_table, latency_figure, metrics_table, prediction_table,
+    route_latency_table, routing_table,
 )
 from src.reports.presentation import TableGuide
 from src.utils.streamlit_runtime import get_runtime, poll_task, render_guide, render_table, require_session, start_task
@@ -118,6 +119,10 @@ poll_task(runtime, "inf_metrics", "Consultando telemetría agregada del backend�
 metrics = st.session_state.get("inf_metrics_result")
 if metrics:
     render_table(*metrics_table(metrics))
+    if "routes" in metrics["latency"]:
+        render_table(*route_latency_table(metrics))
+    if "notification_deadline" in metrics:
+        render_table(*deadline_table(metrics))
     st.caption(f"Conmutaciones técnicas observadas · {metrics['technical_fallbacks']} · "
                f"Salidas protectoras · {metrics['safe_origin_fallbacks']} · "
                f"Reportes sin traza de intentos · {metrics['without_trace']}")
@@ -128,7 +133,11 @@ if metrics:
         st.info("La concordancia de predicciones repetidas está pendiente por ausencia de grupos con repeticiones comparables.")
     else:
         st.caption(f"Concordancia modal observada · {repeat['modal_agreement']:.2%} en {repeat['observations']} observaciones de {repeat['groups']} grupos.")
-    if metrics["critical_reference"]:
+    if metrics["critical_reference"] and "critical_automatic" in metrics:
+        st.caption(f"Críticos derivados a revisión · {metrics['critical_review']} de {metrics['critical_reference']} · "
+                   f"Clasificados automáticamente por debajo de crítica · {metrics['critical_automatic_lower']} "
+                   f"de {metrics['critical_automatic']} · FNR con derivaciones · {metrics['critical_fnr_including_review']:.2%}.")
+    elif metrics["critical_reference"]:
         st.caption(f"Errores de severidad inferior · {metrics['critical_lower']} de {metrics['critical_classified']} críticos clasificados con revisión operativa. "
                    f"Salidas protectoras entre los críticos revisados · {metrics['critical_protective']}.")
     else:

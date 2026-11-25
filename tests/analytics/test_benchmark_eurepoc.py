@@ -103,3 +103,34 @@ def test_runner_writes_verified_reproducible_result(settings, api, monkeypatch, 
     finally:
         runner._RUNNING.release()
     assert runner.figure_png(second, settings).startswith(b"\x89PNG")
+
+
+def test_sampler_comparison_reuses_initial_suggestions_and_excludes_test(settings, monkeypatch):
+    import json
+    from pathlib import Path
+
+    import yaml
+
+    from src.benchmark import runner, samplers
+    from src.data.models import content_hash
+    from src.utils.errors import AnalyticsError
+
+    digest = write_csv(settings.path("eurepoc.csv"), fixture_rows())
+    registry = {"version": 1, "datasets": [{"id": "eurepoc", "name": "EuRepoC", "kind": "csv", "path": "eurepoc.csv",
+        "sha256": digest, "provenance": "Fixture", "labels": ["incident_type"], "preview_columns": ["incident_id"],
+        "limitation": "Fixture"}]}
+    settings.path(settings.registry_file).write_text(yaml.safe_dump(registry), encoding="utf-8")
+
+    def forbidden(*_args, **_kwargs):
+        pytest.fail("The sampler comparison must not evaluate Test")
+
+    monkeypatch.setattr(runner, "final_test", forbidden)
+    with pytest.raises(AnalyticsError):
+        samplers.run_sampler_comparison(settings, seed=7, trials=2, startup_trials=2)
+    result, path = samplers.run_sampler_comparison(settings, seed=7, trials=2, startup_trials=1)
+    assert result["test_evaluations"] == result["flow_calls"] == 0
+    for family in result["families"].values():
+        assert len(family["comparison"]["folds"]) == 5
+        assert all(row["matched_startup_trials"] == row["tpe_adaptive_trials"] == 1 for row in family["comparison"]["folds"])
+    stored = json.loads(Path(path).read_text(encoding="utf-8"))
+    assert stored.pop("content_sha256") == content_hash(stored)

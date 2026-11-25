@@ -110,6 +110,8 @@ def apply_revision(record: DataRecord, revision: Revision) -> DataRecord:
     resolved = {field + "_invalido" for field in TARGETS if field in patch}
     return replace(
         record, title=title, description=description, text_sha256=digest, labels=labels, links=links,
+        original_text_characters=None if description != record.description else record.original_text_characters,
+        text_changed_by_protection=None if description != record.description else record.text_changed_by_protection,
         source_label=patch.get("fuente") or record.source_label,
         origin=patch.get("origen") or record.origin, group=patch.get("grupo", record.group),
         review_state=state, notes=patch.get("observaciones", record.notes),

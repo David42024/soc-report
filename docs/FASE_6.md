@@ -79,9 +79,28 @@ Los artefactos se publican en `runs/phase6/<versión>/result.json` con hash can�
 
 ## Metodología estadística
 
-Los p50 y p95 se calculan con cuantiles muestrales de NumPy, con denominador propio por serie. La latencia de clasificación parte de recepción; la del flujo finaliza en notificación. Cada intento de proveedor se mide por separado, incluyendo intentos fallidos. Las métricas agregadas excluyen los DEMO y están acotadas a los últimos registros configurados. Se informa truncamiento, ausencia de trazas y tamaño observado.
+Los p50 y p95 se calculan con cuantiles muestrales de NumPy, con denominador propio por serie. Se miden cuatro tramos entre hitos persistidos del reporte: recepción a clasificación, clasificación a asignación, asignación a notificación y recepción a notificación. Cada intento de proveedor se mide por separado, incluyendo intentos fallidos. Las métricas agregadas excluyen los DEMO y están acotadas a los últimos registros configurados. Se informa truncamiento, ausencia de trazas y tamaño observado.
+
+La tabla por recorrido separa Groq directo, Gemini de respaldo, Gemini con reintento, salida protectora y registros sin traza. Cada tramo muestra el total de reportes de la ruta y el número con tiempos medibles. El segundo intento de Gemini tiene su propia serie de duración, incluidos los intentos fallidos. Con referencias operativas de severidad crítica, la página distingue los casos derivados a revisión de los casos clasificados automáticamente por debajo de crítica, e informa la tasa de falsos negativos que incluye las derivaciones.
 
 La comparación con p95 < 10 s es descriptiva. El mínimo configurable de observaciones no demuestra por sí solo independencia ni representatividad. El control conserva pendiente la acreditación del objetivo del SPEC hasta disponer de una campaña adecuada.
+
+La tabla **Notificación frente a la meta de tiempo** usa la hora de corte del backend. Separa reportes notificados antes de la meta, notificados al alcanzarla o después, pendientes que ya alcanzaron la meta, pendientes aún en plazo y cronologías inválidas. El denominador evaluable incluye los tres primeros grupos. Los percentiles de duración conservan su propio denominador de tiempos observados.
+
+### Revisión de latencia en el piloto VCDB archivado
+
+Se abrió una copia aislada de la base de la corrida `vcdb-pilot-native-03` y se cotejaron las ocho predicciones y las duraciones del expediente contra los registros SQL. El noveno reporte del archivo corresponde a la prueba controlada de recuperación y se excluyó del cálculo. Groq figura como proveedor de respuesta en las ocho observaciones. La base histórica carece de trazas de intentos y de la entrada exacta del proveedor. [Mediciones por tramo y huellas](../runs/validacion-caso06/20261111T182925Z/coordinacion/piloto-nativo-latencia-tramos.json).
+
+| Tramo | Reportes | p50 (s) | p95 (s) |
+| --- | ---: | ---: | ---: |
+| Recepción a clasificación | 8 | 1,556 | 2,066 |
+| Clasificación a asignación | 8 | 0,581 | 0,618 |
+| Asignación a notificación | 8 | 0,0197 | 0,0282 |
+| Recepción a notificación | 8 | 2,139 | 2,691 |
+
+Para confirmar el objetivo operativo, definir antes de medir la población, la ventana y la unidad independiente por incidente o campaña. Conservar todas las recepciones elegibles. Un reporte que alcanza 10 s sin notificación cuenta como incumplimiento aunque se notifique después. Medir la ruta natural, guardar la traza y el estado de cada intento, e informar n y cobertura por proveedor y tramo. Los ensayos controlados de conmutación se presentan con su propia cohorte.
+
+El criterio confirmatorio usa el límite inferior binomial exacto unilateral al 95 % para la proporción de unidades que concluyen en menos de 10 s. Para superar 0,95 cuando todas cumplen se requieren al menos 59 unidades independientes, pues con cero incumplimientos el límite inferior es `0,05^(1/n)`. Con incumplimientos se necesitan más observaciones para superar el mismo límite. El cálculo exige un diseño adecuado y se conserva como referencia para la campaña pendiente.
 
 La concordancia modal de repeticiones utiliza entrada protegida, proveedor, modelo y prompt iguales, comparando tipo, severidad y activo. Las decisiones de umbral quedan fuera de esa comparación. Un identificador informado también puede ser un alias mutable. Esta observación no estima estabilidad ante paráfrasis ni constituye una validación causal.
 

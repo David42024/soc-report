@@ -31,7 +31,7 @@ La validación de Fase 2 necesita al menos cinco grupos de Desarrollo y uno dist
 
 ## Evaluación predictiva
 
-Se inspeccionaron metadatos verificados, sin abrir contenidos de Prueba. Hay seis corridas completas verificables de Fase 2 y todas son sintéticas. Dos registros históricos se omitieron por metadatos no verificables con el lector actual. Ningún objetivo tiene sello disponible ni una configuración final real. El contrato de revisión y el lector real existentes habilitan solo tipo. Agregar valores opcionales a un JSON no suministra la procedencia independiente que se requiere para severidad y activo. [Resultado de elegibilidad](../runs/validacion-caso06/20261111T182925Z/diagnostico-datos.json) · [Lector de Prueba](../src/evaluation/dataset.py)
+En el corte del 11 de noviembre se inspeccionaron metadatos verificados sin abrir contenidos de Prueba. Se encontraron seis corridas completas verificables de Fase 2, todas sintéticas. Dos registros históricos se omitieron por metadatos no verificables. Ningún objetivo tenía sello disponible ni configuración final real. El contrato de ese corte habilitaba únicamente tipo. [Resultado de elegibilidad](../runs/validacion-caso06/20261111T182925Z/diagnostico-datos.json).
 
 Macro-F1 real ≥ 0,85 y kappa ponderado real ≥ 0,70 permanecen **pendientes**. Las pruebas nuevas contrastaron métricas nominales y ordinales con scikit-learn y verificaron el registro de uso único, la integridad, los revisores y el soporte en datos controlados. Cuando haya referencias y configuraciones finales, Fase 3 emitirá matrices, macro-F1, tasas de severidad crítica, kappa y cobertura, con intervalos por grupos cuando procedan. Los modelos LLM se mantienen evaluables por clases duras y abstenciones. Curvas o calibración requieren scores por clase con procedencia y significado adecuados. [Pruebas de validación](../runs/validacion-caso06/20261111T182925Z/pruebas-validacion.xml) · [Metodología Fase 3](FASE_3.md)
 
@@ -98,6 +98,87 @@ La Fase 6 conserva evidencia histórica del único caso autorizado, con dos obse
 RF-06 cuenta con evidencia de notificación interna y reintento en el caso aislado. La entrega sostenida requiere observación de operaciones reales. RF-12 queda parcial por el sello humano y los contratos por campo. RF-13 registra proveedor y conmutación donde hay traza, con un caso histórico sin información recuperable por la telemetría actual. El cumplimiento de las metas de calidad, latencia e impacto mantiene su estado pendiente. [Detalle por requisito](CUMPLIMIENTO_FASES_0_A_7.md)
 
 El trabajo se limitó a documentación, copias de coordinación y evidencias en `runs/`, que Git ignora. Se cotejaron los siete originales con las huellas previas. El ensayo usó fixtures aislados y el monitoreo leyó servicios existentes. Los únicos eventos de autenticación y auditoría operativa corresponden a consultas autorizadas de indicadores y su sesión. El clasificador, las reglas, la auditoría y los servicios conservan su configuración. [Evidencia consolidada](../runs/validacion-caso06/20261111T182925Z/cierre-validacion.json)
+
+## Evidencia para el artículo al 24 de noviembre de 2026
+
+La contribución evaluada es una arquitectura reproducible de clasificación y enrutamiento de reportes. Los resultados cubren tres ámbitos con denominadores y propósitos distintos.
+
+| Fuente | Resultado comprobado | Alcance que corresponde informar |
+|---|---|---|
+| EuRepoC 1.3.2, taxonomía original | F1 macro en Prueba de 0,797 para regresión logística y 0,789 para SVM lineal, en 251 incidentes. En tres semillas, la diferencia media de TPE frente a aleatorio fue −0,000630 para regresión logística y +0,002203 para SVM lineal. | El F1 de Prueba corresponde al benchmark original. Las diferencias entre muestreadores proceden de los pliegues externos de Desarrollo, con igual presupuesto por semilla. |
+| Pruebas sintéticas o con proveedores simulados | La búsqueda y el flujo se probaron en condiciones controladas. Los 70 reportes de la comprobación operativa siguieron la ruta prevista. | Verificación funcional, reproducibilidad de la configuración y comportamiento ante conmutación, revisión y fallos. |
+| VCDB y SOC | Ocho referencias de tipo en el piloto, 120 candidatos preparados fuera de la reserva y 160 candidatos pendientes en la reserva. El contrato versión 2 valida revisiones independientes de tipo, severidad y activo. La corrida archivada del piloto permite reconstruir tiempos de ocho reportes clasificados por Groq. | La adjudicación, la evaluación sobre la reserva y el p95 representativo del SOC siguen pendientes. |
+
+[Resultados de EuRepoC y comandos](REPLICABILIDAD.md) · [Dataset y custodia](PROTOCOLO_ANOTACION_CASO06.md) · [Mediciones operativas](FASE_6.md).
+
+El evaluador admite Groq y Gemini como configuraciones independientes sobre el mismo sello. Las comprobaciones con HTTP interceptado verificaron un intento por proveedor, identidad del modelo y tratamiento de las derivaciones. Comparar los dos modelos cloud con regresión logística y SVM sobre VCDB sigue sujeto a una corrida real con revisión y presupuesto autorizados. [Protocolo de comparación](FASE_3.md).
+
+### Umbrales y latencias en el piloto real archivado
+
+Se cotejaron los ocho identificadores, grupos y tipos del piloto VCDB con la corrida nativa completada `vcdb-pilot-native-03`. Los ocho reportes tienen un revisor de referencia de tipo y fueron clasificados por Groq. Los umbrales se aplicaron a los puntajes guardados, conservando las demás causas de revisión. El F1 macro de la tabla contabiliza cada derivación como falso negativo de su clase real.
+
+| Umbral | Automáticos | Derivados | Errores entre automáticos | F1 macro con derivaciones |
+| ---: | ---: | ---: | ---: | ---: |
+| 0,65 | 8 | 0 | 1 de 8 | 0,917 |
+| 0,75 | 7 | 1 | 1 de 7 | 0,833 |
+| 0,85 | 5 | 3 | 1 de 5 | 0,583 |
+
+Los mayores umbrales derivaron aciertos y conservaron el mismo error automático en este piloto. El p50 y p95 observados fueron 1,556 y 2,066 s hasta clasificación, y 2,139 y 2,691 s hasta notificación, ambos sobre ocho observaciones. El archivo no conserva tiempos por intento del proveedor. La revisión de severidad crítica, la comparación con Gemini y la elección del umbral requieren una muestra independiente adecuada. [Resultados, denominadores y huellas de las fuentes](../runs/validacion-caso06/20261111T182925Z/coordinacion/piloto-nativo-umbrales-latencia.json).
+
+La copia aislada de PostgreSQL permitió recuperar el tiempo de clasificación a asignación (p50 0,581 s y p95 0,618 s) y de asignación a notificación (p50 0,0197 s y p95 0,0282 s) en esos mismos ocho reportes. También permitió preparar la evaluación humana de las citas extraídas localmente. [Mediciones por tramo](../runs/validacion-caso06/20261111T182925Z/coordinacion/piloto-nativo-latencia-tramos.json) · [Protocolo de revisión de explicaciones](FASE_4.md).
+
+### Revisión asistida y comparación exploratoria del piloto
+
+Se revisaron 32 candidatos abiertos de Desarrollo y los ocho reportes del piloto archivado. Cada reporte recibió decisiones de tipo, severidad y activo con evidencia literal para los valores propuestos y un motivo cuando falta información. En Desarrollo se propuso severidad para 30 casos, incluidos cuatro críticos, y un activo para 24. En el piloto se propuso severidad para los ocho y un activo para cinco. La procedencia registrada es revisión asistida por IA fuera de la reserva. [Decisiones y huellas](../runs/validacion-caso06/20261111T182925Z/coordinacion/revision-asistida-ia-vcdb/resultado-comparado.json).
+
+El prototipo entrenó regresión logística y SVM con la configuración TF-IDF existente y 24 tipos propuestos en Desarrollo. Se cotejaron identificadores y referencias URL contra el piloto para evitar coincidencias exactas. El resultado de ambos modelos se comparó con las predicciones archivadas de Groq en los mismos ocho reportes, usando la referencia histórica de tipo de un revisor y las predicciones anteriores al umbral. El texto protegido enviado exactamente al proveedor no figura en el archivo histórico. La muestra es pequeña y los textos de Desarrollo son mayormente en inglés, mientras que el piloto está en español.
+
+| Modelo | Aciertos / 8 | F1 macro | Precisión macro | Recall macro |
+| --- | ---: | ---: | ---: | ---: |
+| TF-IDF + regresión logística | 2 | 0,100 | 0,063 | 0,250 |
+| TF-IDF + SVM lineal | 2 | 0,100 | 0,063 | 0,250 |
+| Groq archivado | 7 | 0,917 | 1,000 | 0,875 |
+
+En el piloto asistido se registraron siete etiquetas de severidad alta y una media. Los umbrales 0,65, 0,75 y 0,85 derivan respectivamente 0, 1 y 3 casos. La tasa de omisión de críticos queda sin estimación por falta de casos críticos en este piloto. La comparación final sobre la reserva sigue pendiente. [Métricas exploratorias del piloto archivado](../runs/validacion-caso06/20261111T182925Z/coordinacion/revision-asistida-ia-vcdb/resultado-comparado.json)
+
+La función de histórico recuperó nueve registros únicos en tres páginas de una copia archivada de PostgreSQL consultada en solo lectura. Ocho corresponden a VCDB y uno al control de recuperación de enrutamiento. El servicio operativo quedó fuera de esa verificación por falta de respuesta al consultar la instalación configurada. [Verificación del histórico](../runs/validacion-caso06/20261111T182925Z/coordinacion/historico-eda-postgresql-archivado.json).
+
+### Comparación exploratoria de Groq y Gemini
+
+El 24 de noviembre se enviaron 583 solicitudes aisladas sobre reportes públicos protegidos. El máximo observado fue de 8 solicitudes por ventana de 60 segundos. Cada proveedor se detuvo al devolver HTTP 429. La comparación pareada usa decisiones asistidas por IA correspondientes a 14 casos con etiqueta de tipo y 15 con etiqueta de severidad.
+
+| Proveedor y modelo | Solicitudes totales | Clasificaciones válidas | F1 macro de tipo | F1 macro de severidad |
+| --- | ---: | ---: | ---: | ---: |
+| Groq `openai/gpt-oss-20b` | 565 | 533 | 0,726 | 0,428 |
+| Gemini `gemini-3-flash-preview` | 18 | 17 | 0,833 | 0,354 |
+
+La ampliación evaluó el acuerdo de Groq con el mapeo provisional de acciones VERIS. De sus 494 respuestas válidas, el 48,0 % coincidió con el tipo sugerido. Los resúmenes locales `resumen-cloud-gratuita-20261124.json` y `resumen-cloud-veris-20261124.json` conservan cohortes y denominadores por separado. La reserva de 160 candidatos conserva su condición de pendiente de preparación.
+
+### Histórico operativo y demostración del EDA
+
+La consulta autenticada en PostgreSQL devolvió 2 reportes reales recibidos en un mes. Se comprobó el recorrido de EDA en Streamlit con esos datos y con un histórico independiente de 640 casos DEMO en 12 meses. La prueba de carga usó 50.000 filas temporales derivadas de incidentes públicos y comprobó agregación, porcentajes y paginación. Los tiempos corresponden a la consulta y su agregación en el equipo de prueba. [Resultados y alcance del EDA](FASE_1.md#verificación-del-24-de-noviembre-de-2026)
+
+```mermaid
+flowchart LR
+    A[Reporte recibido] --> B[Protección de datos]
+    B --> C[Clasificación Groq]
+    C -->|Fallo técnico elegible| D[Clasificación Gemini]
+    C -->|Resultado válido| E[Decisión de triaje]
+    D --> E
+    B -->|Protección no disponible| F[Marca de revisión humana]
+    C -->|Rechazo de política| F
+    E -->|Derivación| F
+    E -->|Aceptación| G[Asignación y plazos por reglas]
+    F -->|Equipo de revisión| G
+    G --> H[Notificación y auditoría]
+    H -->|Si se pidió revisión| I[Registro de revisión del analista]
+```
+
+El diagrama presenta el recorrido operativo. La metodología experimental debe informar por separado partición agrupada 70/15/15, validación anidada 5 × 3, selección en Validación y prueba independiente. Las semillas, las huellas de datos y los comandos se conservan en la referencia de replicabilidad. [Métodos y reproducción](REPLICABILIDAD.md).
+
+Como primera opción editorial para el enfoque de ciberseguridad aplicada, *Applied Cybersecurity & Internet Governance* coincide con el tema. SCImago registra SJR 2025 de 0,221 y Q3 en *Computer Science (miscellaneous)*. La editorial declara cobertura en Scopus, ausencia de APC y artículos de investigación de 6.000 a 8.000 palabras en inglés británico. La confirmación directa en Scopus Sources queda pendiente por la falta de acceso a esa página. [SCImago](https://www.scimagojr.com/journalsearch.php?q=21101297679&tip=sid) · [Alcance editorial](https://www.acigjournal.com/About-the-Journal,4549.html) · [Instrucciones para autores](https://www.acigjournal.com/For-Authors%2C4555.html).
+
+La alternativa *Journal of Computer Science and Technology* de la Universidad Nacional de La Plata ofrece acceso abierto sin APC y aparece en SCImago 2025 como Q3 en *Computer Science (miscellaneous)* y Q4 en *Software* y *Artificial Intelligence*. El requisito de cuartil debe cotejarse con la categoría que acepta la institución. [SCImago](https://www.scimagojr.com/journalsearch.php?clean=0&q=21101044836&tip=sid) · [Política de acceso abierto](https://journal.info.unlp.edu.ar/JCST/open_access).
 
 ## Reproducción
 

@@ -94,24 +94,52 @@ def coverage(records: tuple[DataRecord, ...]) -> list[dict]:
     return rows
 
 
-def frequencies(records: tuple[DataRecord, ...], field: str) -> list[dict]:
+def cohort_sizes(records: tuple[DataRecord, ...], groups: Mapping[str, str]) -> list[dict]:
+    """Count representations, distinct incident identifiers and linked groups separately."""
+    cohorts = defaultdict(list)
+    for record in records:
+        cohorts[record.nature, record.partition].append(record)
+    rows = []
+    for (nature, partition), cohort in sorted(cohorts.items()):
+        incident_links = [next((link for link in record.links if link.startswith("incidente:")), None)
+                          for record in cohort]
+        rows.append({"Naturaleza": NATURE_NAMES[nature], "Partición declarada": partition.replace("_", " ").capitalize(),
+                     "Registros": len(cohort), "Incidentes distintos con ID": len(set(incident_links) - {None}),
+                     "Registros sin ID": incident_links.count(None),
+                     "Grupos vinculados": len({groups[record.key] for record in cohort}),
+                     "Con descripción": sum(bool(record.description) for record in cohort),
+                     "Excluidos por revisión": sum(record.review_state == "excluido" for record in cohort)})
+    return rows
+
+
+def frequencies(records: tuple[DataRecord, ...], field: str, groups: Mapping[str, str] | None = None) -> list[dict]:
     """Count each tag once per row and keep separate denominators by provenance."""
     totals, counts = Counter(), Counter()
+    linked_totals, linked_counts = defaultdict(set), defaultdict(set)
     for record in records:
         label = record.label(field)
         if label.values:
             group = (record.nature, label.provenance)
-            totals[group] += 1
-            for value in label.values:
-                counts[group, value] += 1
+            observations = label.values
         elif field in record.categories:
             group = (record.nature, "fuente_externa")
-            totals[group] += 1
-            counts[group, record.categories[field]] += 1
+            observations = (record.categories[field],)
+        else:
+            continue
+        totals[group] += 1
+        for value in observations:
+            counts[group, value] += 1
+        if groups is not None:
+            linked = groups[record.key]
+            linked_totals[group].add(linked)
+            for value in observations:
+                linked_counts[group, value].add(linked)
     return [{"Naturaleza": NATURE_NAMES[nature], "Procedencia": PROVENANCE_NAMES[origin],
              "Categoría": category, "Frecuencia (registros)": count,
              "Denominador (registros válidos)": totals[nature, origin],
-             "Frecuencia relativa (%)": round(100 * count / totals[nature, origin], 2)}
+             "Frecuencia relativa (%)": round(100 * count / totals[nature, origin], 2),
+             **({"Grupos vinculados": len(linked_counts[(nature, origin), category]),
+                 "Denominador (grupos válidos)": len(linked_totals[nature, origin])} if groups is not None else {})}
             for ((nature, origin), category), count in sorted(counts.items(), key=lambda item: (item[0][0], -item[1], item[0][1]))]
 
 

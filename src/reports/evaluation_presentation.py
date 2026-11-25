@@ -12,6 +12,8 @@ from src.training.local import FAMILY_NAMES
 from src.training.metrics import REVIEW
 from src.utils.config import FigureSettings
 
+EVALUATION_FAMILY_NAMES = {**FAMILY_NAMES, "langflow_groq": "Groq", "langflow_gemini": "Gemini"}
+
 NAMES = {"accuracy": "Exactitud", "balanced_accuracy": "Exactitud balanceada", "precision_macro": "Precisión macro",
          "recall_macro": "Recall macro", "specificity_macro": "Especificidad macro", "f1_macro": "F1 macro",
          "f1_weighted": "F1 ponderado", "mcc": "MCC", "kappa": "Kappa de Cohen", "kappa_quadratic": "Kappa cuadrático",
@@ -145,15 +147,19 @@ def operation_table(report: dict) -> tuple[list[dict], TableGuide]:
 
 
 def comparison_tables(comparison: dict) -> list[tuple[list[dict], TableGuide]]:
-    rows = [{"Modelo": FAMILY_NAMES[row["family"]], "Evaluación": row["run_id"], "Exactitud": row["metrics"]["accuracy"],
-             "F1 macro": row["metrics"]["f1_macro"], "Cobertura": row["coverage"]} for row in comparison["models"]]
+    rows = [{"Modelo": EVALUATION_FAMILY_NAMES[row["family"]], "Evaluación": row["run_id"],
+             "F1 macro": row["metrics"]["f1_macro"], "Precisión macro": row["metrics"].get("precision_macro"),
+             "Recall macro": row["metrics"].get("recall_macro"), "Exactitud": row["metrics"]["accuracy"],
+             "Cobertura": row["coverage"], "Predicción del conjunto (s)": row.get("scoring_seconds"),
+             "Intentos de proveedor observados": (row.get("observed_provider_attempts") or {}).get("observed")}
+            for row in comparison["models"]]
     if comparison["target"] == "severidad":
         for row, model in zip(rows, comparison["models"]):
             row.update({"Tasa de subclasificación crítica": model["metrics"].get("critical_lower_rate"),
                         "Tasa de FN críticos": model["metrics"].get("critical_fnr")})
     best = max(row["F1 macro"] for row in rows)
-    summary = TableGuide("Comparación en la misma cohorte sellada", "Exactitud, F1 y cobertura de 0 a 1.",
-        "Compara los modelos sobre los mismos casos. Cobertura es la proporción sin derivación.",
+    summary = TableGuide("Comparación en la misma cohorte sellada", "Las métricas de clasificación y la cobertura van de 0 a 1.",
+        "Cobertura es la proporción sin derivación. El tiempo de predicción abarca todo el conjunto e incluye la espera entre llamadas cloud.",
         f"F1 macro máximo de {best:.3f} entre {len(rows)} configuraciones.", "Las diferencias puntuales requieren considerar la incertidumbre y el impacto de los errores.")
     paired, auc, critical = [], [], []
     for pair in comparison["comparisons"]:

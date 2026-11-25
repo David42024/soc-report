@@ -7,7 +7,7 @@ does not touch the sealed SOC reserve or any cloud provider.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 import csv
 from hashlib import file_digest
 from pathlib import Path
@@ -54,7 +54,8 @@ class _Groups:
         self.parent[b] = a
 
 
-def read_cases(path: Path, expected_sha256: str | None, *, min_groups_per_class: int) -> tuple[tuple[Case, ...], dict]:
+def read_cases(path: Path, expected_sha256: str | None, *, min_groups_per_class: int,
+               require_feasible: bool = True) -> tuple[tuple[Case, ...], dict]:
     """Read single-label incidents. Multi-label rows are counted and excluded, never relabeled."""
     with path.open("rb") as handle:
         digest = file_digest(handle, "sha256").hexdigest()
@@ -64,11 +65,17 @@ def read_cases(path: Path, expected_sha256: str | None, *, min_groups_per_class:
         reader = csv.reader(handle, strict=True)
         header = next(reader)
         column = {name: index for index, name in reversed(list(enumerate(header)))}  # First of repeated names.
-        rows = [row for row in reader if len(row) == len(header)]
-    counts = Counter(total=len(rows))
+        input_rows = 0
+        rows = []
+        for row in reader:
+            input_rows += 1
+            if len(row) == len(header):
+                rows.append(row)
+    counts = Counter(total=len(rows), columnas_inconsistentes=input_rows - len(rows))
     groups, kept = _Groups(), []
     by_text: dict[str, str] = {}
     all_types = Counter()
+    truncation_by_type = defaultdict(Counter)
     for row in rows:
         identifier = row[column["incident_id"]].strip()
         types = sorted({value.strip() for value in row[column["incident_type"]].split(";")} - {""})
@@ -85,8 +92,10 @@ def read_cases(path: Path, expected_sha256: str | None, *, min_groups_per_class:
         if not identifier or len(title) < 5 or len(description) < 15:
             counts["texto_insuficiente"] += 1
             continue
-        counts["titulo_recortado"] += len(title) > TITLE_LIMIT
-        counts["descripcion_recortada"] += len(description) > DESCRIPTION_LIMIT
+        title_cut, description_cut = len(title) > TITLE_LIMIT, len(description) > DESCRIPTION_LIMIT
+        counts["titulo_recortado"] += title_cut
+        counts["descripcion_recortada"] += description_cut
+        truncation_by_type[types[0]].update(titles=title_cut, descriptions=description_cut)
         text_key = content_hash(description.casefold())
         if text_key in by_text:
             groups.union(by_text[text_key], identifier)
@@ -100,13 +109,16 @@ def read_cases(path: Path, expected_sha256: str | None, *, min_groups_per_class:
                   for identifier, title, description, label in kept)
     support = {label: len({case.group for case in cases if case.label == label}) for label in {c.label for c in cases}}
     dropped = sorted(label for label, size in support.items() if size < min_groups_per_class)
+    before_support = len(cases)
     cases = tuple(case for case in cases if case.label not in dropped)
-    if len({case.label for case in cases}) < 2:
+    counts["clase_soporte_insuficiente"] = before_support - len(cases)
+    if require_feasible and len({case.label for case in cases}) < 2:
         raise DatasetError("EuRepoC no conserva dos clases con soporte suficiente tras los filtros.")
     summary = {
-        "source_sha256": digest, "rows": len(rows), "columns": len(header),
+        "source_sha256": digest, "input_rows": input_rows, "rows": len(rows), "columns": len(header),
         "label_occurrences_all_rows": dict(sorted(all_types.items())),
-        "exclusions": {key: value for key, value in sorted(counts.items()) if key != "total"},
+        "truncation_by_type": {key: dict(counts) for key, counts in sorted(truncation_by_type.items())},
+        "exclusions": {key: value for key, value in sorted(counts.items()) if key != "total" and value},
         "classes_dropped_for_support": dropped, "min_groups_per_class": min_groups_per_class,
         "cases": len(cases), "groups": len({case.group for case in cases}),
         "classes": dict(sorted(Counter(case.label for case in cases).items())),

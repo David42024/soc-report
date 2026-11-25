@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from .context import identity
 from .db import utc_now
 from .exports import export_report
-from .insights import TITLES, DateRange, ReportFilters, ReportKind, report_rows, report_table, summarize
+from .insights import TITLES, DateRange, HistoryFilters, ReportFilters, ReportKind, historical_eda, report_rows, report_table, summarize
 from .security import LoginChallenge, LoginInput, PERMISSIONS, Role, hash_password, verify_password
 from .navigation import observe
 from .impact_study import demo_sla_comparison
@@ -294,6 +294,12 @@ def install_platform_routes(app, db, security):
     @app.get("/api/dashboard", dependencies=[Depends(security.require("read"))])
     def dashboard(filters: Annotated[ReportFilters, Query()]):
         return summarize(report_rows(db, filters), datetime.now(timezone.utc))
+
+    @app.get("/api/analitica/datos/historico")
+    def eda_history(filters: Annotated[HistoryFilters, Query()], principal=Depends(security.require("read"))):
+        if not principal.get("jti"):
+            raise HTTPException(401, "Se requiere una sesión JWT para consultar el histórico.")
+        return historical_eda(db, filters)
 
     @app.get("/api/informes/{kind}/{format_name}", dependencies=[Depends(security.require("report_export"))])
     def filtered_export(kind: ReportKind, format_name: Format, filters: Annotated[ReportFilters, Query()]):

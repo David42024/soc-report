@@ -71,6 +71,46 @@ class ExtensionTests(unittest.TestCase):
         self.assertEqual(self.client.get("/api/dashboard?desde=2026-10-02&hasta=2026-10-01", headers=manager).status_code, 422)
         self.assertEqual(self.client.get("/api/dashboard", headers=self.headers("auditor")).status_code, 403)
 
+    def test_eda_historical_cursor_separates_demo_and_preserves_full_series(self):
+        received = "2026-10-02T04:59:00+00:00"
+        with self.db.session(write=True) as execute:
+            for i in range(4):
+                execute("""INSERT INTO reports (id,titulo,descripcion,tipo,severidad,confianza,origen,recibido_at,clasificado_at)
+                           VALUES (%s,%s,'Prueba de historial','malware','alta',0.9,'langflow',%s,%s)""",
+                        (str(uuid4()), "[DEMO] Marcado" if i == 3 else f"Informe {i}", received, received))
+            november = "2026-11-02T05:00:00+00:00"
+            execute("""INSERT INTO reports (id,titulo,descripcion,tipo,severidad,confianza,origen,recibido_at,clasificado_at)
+                       VALUES (%s,'Caso de noviembre','Prueba de historial','phishing','baja',0.5,'langflow',%s,%s)""",
+                    (str(uuid4()), november, november))
+        path = "/api/analitica/datos/historico"
+        headers = self.headers("gestor")
+        options = {"limite": 2, "desde": "2026-10-01", "hasta": "2026-10-01", "incluir_serie": "true"}
+        response = self.client.get(path, params=options, headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        page = response.json()
+        self.assertEqual(page["serie"], [{"Período": "2026-10", "Naturaleza": "Real", "Registros": 3,
+                                          "Revisados": 0, "Derivados": 0}])
+        self.assertEqual(len(page["registros"]), 2)
+        self.assertNotIn("descripcion", page["registros"][0])
+        other = self.client.get(path, params={**options, **page["siguiente"], "incluir_serie": "false"}, headers=headers).json()
+        self.assertIsNone(other["siguiente"])
+        self.assertIsNone(other["serie"])
+        self.assertIsNone(other["distribucion"])
+        self.assertEqual(len({row["id"] for row in page["registros"] + other["registros"]}), 3)
+        expanded = self.client.get(path, params={**options, "solo_reales": "false"}, headers=headers).json()
+        self.assertEqual({row["Naturaleza"]: row["Registros"] for row in expanded["serie"]}, {"Real": 3, "DEMO": 1})
+        compared = self.client.get(path, params={"incluir_serie": "true"}, headers=headers).json()
+        types = {(row["Período"], row["Clase"]): (row["Registros"], row["Total del período"], row["% del período"])
+                 for row in compared["distribucion"] if row["Variable"] == "tipo"}
+        self.assertEqual(types, {("2026-10", "malware"): (3, 3, 100), ("2026-10", "phishing"): (0, 3, 0),
+                                 ("2026-11", "malware"): (0, 1, 0), ("2026-11", "phishing"): (1, 1, 100)})
+        selected = self.client.get(path, params={"tipo": "phishing", "severidad": "baja", "incluir_serie": "true"}, headers=headers).json()
+        self.assertEqual(len(selected["registros"]), 1)
+        self.assertEqual(selected["serie"], [{"Período": "2026-11", "Naturaleza": "Real", "Registros": 1,
+                                               "Revisados": 0, "Derivados": 0}])
+        self.assertEqual(self.client.get(path, params={"antes_id": "id"}, headers=headers).status_code, 422)
+        self.assertEqual(self.client.get(path, headers=self.headers("auditor")).status_code, 403)
+
     def test_filtered_exports_in_all_formats_and_audit(self):
         analyst = self.headers("analista")
         for path in ("/api/exportar/xlsx", "/api/informes/cola/xlsx"):

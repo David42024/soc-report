@@ -125,9 +125,10 @@ def langflow_classify(text: str, settings) -> Classification:
         errors["taxonomy"] = any(issue["type"] == "literal_error" and issue["loc"] in (("tipo",), ("severidad",)) for issue in issues)
         errors["format"] = not issues or any(issue["type"] != "literal_error" for issue in issues)
         classification = _safe_classification("respuesta_langflow_invalida")
-    if metadata.get("soc_trace") is not None and trace is None:
+    if "soc_evaluation_attempt" in metadata or (metadata.get("soc_trace") is not None and trace is None):
         classification = _safe_classification("respuesta_langflow_invalida")
         errors["format"] = True
+        trace = None
         metadata = {}
     if trace:
         last = trace["attempts"][-1]

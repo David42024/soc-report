@@ -9,6 +9,8 @@ from unittest.mock import patch
 import httpx
 from pydantic import SecretStr
 
+from src.inference.telemetry import ProviderAttempt
+
 
 def load_cloud_component():
     # The app's venv does not include Langflow. Stub only its component and UI types.
@@ -79,6 +81,27 @@ class CloudModelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((result.text, self.model.status, self.hosts), ("{}", "Groq", ["api.groq.com"]))
         self.assertEqual(result.session_metadata["soc_provider"], "groq")
         self.assertEqual(result.session_metadata["soc_privacy"]["status"], "protected")
+
+    async def test_isolated_modes_use_one_attempt_and_never_switch_providers(self):
+        success = {
+            "groq": (httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]}), None),
+            "gemini": (None, httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "{}"}]}}]})),
+        }
+        for provider, host in (("groq", "api.groq.com"), ("gemini", "generativelanguage.googleapis.com")):
+            self.model.evaluation_provider = provider
+            for should_succeed in (True, False):
+                with self.subTest(provider=provider, should_succeed=should_succeed):
+                    self.hosts.clear()
+                    responses = success[provider] if should_succeed else (
+                        httpx.Response(503), httpx.Response(503))
+                    result = await self.run_model(*responses)
+                    metadata = result.session_metadata
+                    self.assertEqual(self.hosts, [host])
+                    self.assertNotIn("soc_trace", metadata)
+                    attempt = ProviderAttempt.model_validate(metadata["soc_evaluation_attempt"])
+                    self.assertEqual((attempt.provider, attempt.outcome),
+                                     (provider, "ok" if should_succeed else "http_error"))
+                    self.assertEqual(metadata["soc_provider"], provider if should_succeed else None)
 
     async def test_transient_errors_use_gemini_and_ignore_thought_parts(self):
         def timed_out(request):

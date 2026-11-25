@@ -137,6 +137,15 @@ class SocApi:
             raise ServiceError("El tablero SOC devolvió un resumen inválido.")
         return value
 
+    def data_history(self, token: SecretStr, filters: dict) -> dict:
+        value = self._request("GET", self.settings.endpoints.data_history, token=token, params=filters)
+        if (not isinstance(value, dict) or not isinstance(value.get("registros"), list)
+                or (value.get("siguiente") is not None and not isinstance(value["siguiente"], dict))
+                or (value.get("serie") is not None and not isinstance(value["serie"], list))
+                or (value.get("distribucion") is not None and not isinstance(value["distribucion"], list))):
+            raise ServiceError("El histórico SOC devolvió un resumen inválido.")
+        return value
+
     def audit_event(self, token: SecretStr, action: str, *, source_id: str | None = None,
                     run_id: str | None = None, outcome: str = "completado") -> None:
         """Require server-side authorization and append-only audit for local work."""

@@ -24,10 +24,34 @@ Validación realizada el 17 de noviembre de 2026 con Python 3.12.9 (`.venv`), sc
 | --- | --- | --- |
 | `vcdb_original` | `tmp/datasets-real/vcdb-f6f98c0.zip` | `3882cbd28f587a6a0d39a68b68e8bbf64652e91530ce2a1e8d5be64cc7e8f385` |
 | `vcdb_pilot` | `integrations/dataset/vcdb-pilot.json` | `3abbaa8a01988e819e87a7cf7fce7add86154cd7a1f6bb2f4738be62e2662665` |
+| `vcdb_assisted_review` | `integrations/dataset/vcdb-assisted-review.json` | `14c2454d4a8f0400183b523b46a48333ec9b90c6efc4f1f92d8fe2175f968391` |
 | `eurepoc` | `tmp/datasets-real/eurepoc_global_dataset_1_3.csv` | `a88ae18a312d2877e70c37856c41e06096f93a13f1e9a306b4fae9eb1ad5c7ce` |
 | `article_simulation` | `output/articulo-soc/supplementary/synthetic-cases.csv` | `6d8c45c8c3bc801d1b2063d1909fdd3d0f073c14bb01bdadfb80bced0b3d71a0` |
 
 Huellas observadas, sin fijar: `vcdb-pilot-exclusions.json` `699920fb…51f8`, `holdout-review-queue.json` `6dc5a055…c2c3`, `preview.json` `bbedb1d2…9ea5`.
+
+## Reproducir el EDA
+
+Verifica las instantáneas configuradas y genera el perfil público desde la raíz del repositorio en PowerShell. Usa un nombre de salida nuevo para conservar los perfiles anteriores.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.analytics --check
+$edaProfile = "runs/phase1/eda-fuentes-$([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')).json"
+New-Item -ItemType Directory -Force runs/phase1 | Out-Null
+.\.venv\Scripts\python.exe -m scripts.soc_public_eda --output $edaProfile
+```
+
+Las instantáneas de VCDB y EuRepoC se comprueban mediante las revisiones y huellas registradas. La muestra de 40 casos asistidos identifica la revisión de VCDB y conserva las decisiones por campo. [Repositorio VCDB](https://github.com/vz-risk/VCDB/tree/f6f98c00f66ab35f5b49977a5852ce94a5bb31d1) · [Publicación EuRepoC 1.3.2](https://doi.org/10.5281/zenodo.14965395)
+
+Con FastAPI y Streamlit activos, inicia sesión en [Streamlit local](http://127.0.0.1:8502). En **Datos del SOC → Demostración sintética → Histórico sintético**, consulta 640 recepciones DEMO de 12 meses. Cambia entre tipo y severidad y entre conteos y porcentajes. Aplica filtros, recorre dos páginas y descarga la serie mensual, la composición y el detalle. La semilla configurada ordena los mismos casos en el calendario fijo de 2025. El generador de histórico no escribe reportes en PostgreSQL.
+
+Las pruebas de regresión se ejecutan con el entorno Python del proyecto. Los casos de base de datos y autenticación de estas pruebas usan instancias aisladas.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/analytics/test_data_demo.py tests/analytics/test_data_page.py tests/analytics/test_data_module.py tests/analytics/test_eda_exploration.py tests/test_extension.py::ExtensionTests::test_eda_historical_cursor_separates_demo_and_preserves_full_series
+```
+
+La verificación local del 24 de noviembre dejó `eda-sintetico-en-vivo.json`, `eda-streamlit-operativo.json`, `eda-historico-postgresql-volumen.json` y `eda-synthetic-complete.xml` bajo `runs/phase1/verification/`. El perfil público se guardó como `runs/phase1/eda-fuentes-validadas.json`. La guía de fase describe cómo interpretar estos resultados. [Resultados del EDA](FASE_1.md#verificación-del-24-de-noviembre-de-2026)
 
 ## Resultados verificados
 
@@ -71,6 +95,23 @@ En Streamlit está en **Experimentación → Modalidad → Benchmark externo EuR
 F1 por clase en Prueba (regresión logística): Disruption 0,922; Data theft & Doxing 0,857; Data theft 0,821; Hijacking without Misuse 0,804; Hijacking with Misuse 0,583. La confusión principal está entre las dos clases de secuestro. Las configuraciones elegidas en Validación usan unigramas, con C = 6,69 para regresión logística y C = 1,95 para SVM. La diferencia entre modelos no es significativa (McNemar exacto, 5 frente a 3 casos discordantes, p = 0,727, Δ exactitud = 0,008). `content_sha256` de la corrida de referencia: `7302a371…f5ad7`.
 
 **Límites.** Las clases son las de EuRepoC (incidentes geopolíticos, en inglés, descritos a posteriori). El rendimiento no se transfiere al triaje SOC en español al momento de la recepción. Excluir los casos multietiqueta selecciona los incidentes de un solo tipo, probablemente más fáciles. La unión de grupos por texto idéntico no detecta paráfrasis.
+
+## Comparación de muestreadores sobre EuRepoC
+
+```powershell
+foreach ($samplerSeed in @(17, 42, 83)) {
+    .venv/Scripts/python.exe -m scripts.soc_benchmark_eurepoc --compare-samplers --trials 10 --startup-trials 5 --seed $samplerSeed
+}
+```
+
+La comparación usa 1.681 casos reales de EuRepoC en 1.679 grupos y la taxonomía original. En cada semilla, ambos muestreadores comparten los cinco pliegues externos, los tres internos, el espacio de búsqueda y las primeras cinco configuraciones aleatorias. Cada estudio completa diez ensayos por modelo y muestreador. TPE dedica los últimos cinco a la búsqueda adaptativa. La comparación calcula F1 macro en los pliegues externos y usa Validación independiente para seleccionar la configuración de cada estrategia. Las tres corridas registraron cero evaluaciones de Prueba y cero llamadas externas.
+
+| Modelo | F1 macro aleatorio | F1 macro TPE | Diferencia media TPE menos aleatorio | DE de la diferencia | Tiempo aleatorio (s) | Tiempo TPE (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Regresión logística | 0,767446 | 0,766816 | −0,000630 | 0,000513 | 57,87 | 62,07 |
+| SVM lineal | 0,753129 | 0,755332 | +0,002203 | 0,001767 | 36,98 | 48,45 |
+
+Las columnas de F1 y tiempo promedian las tres semillas. El tiempo suma la búsqueda interna y la evaluación de los cinco pliegues de cada estrategia. Es tiempo de reloj observado y varía con la carga del entorno. La mayor diferencia absoluta de F1 macro por semilla fue 0,004117. Las semillas usan particiones del mismo dataset y los pliegues se solapan, de modo que la tabla describe el comportamiento bajo este presupuesto de búsqueda. [Resultados por semilla y huellas](../runs/benchmark/eurepoc-samplers/comparacion-semillas-17-42-83.json).
 
 ## Reproducibilidad registrada en cada corrida
 
