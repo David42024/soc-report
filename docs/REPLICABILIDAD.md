@@ -30,6 +30,8 @@ Validación realizada el 17 de noviembre de 2026 con Python 3.12.9 (`.venv`), sc
 
 Huellas observadas, sin fijar: `vcdb-pilot-exclusions.json` `699920fb…51f8`, `holdout-review-queue.json` `6dc5a055…c2c3`, `preview.json` `bbedb1d2…9ea5`.
 
+`.gitattributes` fija los finales de línea de las tres instantáneas versionadas. Los JSON del piloto y de las etiquetas asistidas usan LF. El CSV de simulación conserva CRLF. Así se puede verificar la misma huella después de obtener el repositorio en otro equipo.
+
 ## Reproducir el EDA
 
 Verifica las instantáneas configuradas y genera el perfil público desde la raíz del repositorio en PowerShell. Usa un nombre de salida nuevo para conservar los perfiles anteriores.
