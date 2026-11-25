@@ -222,7 +222,9 @@ def test_permissions_auditable_artifacts_and_revisions_remain_separate(inference
     assert lab.server.put(f"/api/reportes/{identifier}/revision", headers=lab.headers, json=reviewed).status_code == 200
     observed = lab.workspace.observe(identifier, lab.token)["report"]
     assert observed["classification"] == ANSWER and observed["human_review"] == reviewed
-    assert lab.workspace.metrics(lab.token)["critical_lower"] == 1
+    metrics = lab.workspace.metrics(lab.token)
+    assert metrics["critical_lower"] == 1
+    assert metrics["latency"]["routing"]["n"] == metrics["latency"]["notification"]["n"] == 1
     with lab.app.state.db.session() as execute:
         events = execute("SELECT action FROM audit_log WHERE module='analitica/inferencia'").fetchall()
     assert {"autorizar_inferencia", "registrar_inferencia", "consultar_inferencia", "consultar_indicadores_inferencia"} <= {row["action"] for row in events}

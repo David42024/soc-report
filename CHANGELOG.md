@@ -1,5 +1,13 @@
 # Cambios de SOC Report Router
 
+## EDA y validación analítica · 2026-11-24
+
+- Inventario con validación SHA-256 por fuente, cobertura por clase y partición, auditoría de filtros de EuRepoC, cruces de variables, texto por clase y series temporales. Los 40 casos de VCDB con etiquetas asistidas por IA conservan el estado de cada decisión.
+- Histórico del SOC con filtros de recepción, tipo y severidad, paginación por fecha e ID, y agregación mensual en SQL. Las tablas JSON conservan filtros, procedencia, denominadores y huella.
+- Histórico DEMO reproducible con los 640 casos sintéticos a lo largo de 12 meses. Está disponible en Datos del SOC y sus fechas alimentan la vista de tendencias.
+- Comparación reproducible de muestreadores sobre EuRepoC, evaluación aislada de Groq y Gemini, y controles de evidencia textual y plazos operativos. Los resultados observados y su alcance se describen en los documentos de fase.
+- Guías de operación y reproducción en [Fase 1](docs/FASE_1.md), [Replicabilidad](docs/REPLICABILIDAD.md) y [Validación empírica](docs/VALIDACION_EMPIRICA_CASO06.md).
+
 ## Replicabilidad del entorno analítico · 2026-11-17
 
 - Huellas SHA-256 fijadas en `config/datasets.yaml` para VCDB, el piloto, EuRepoC y la simulación del artículo. Una instantánea distinta deja la fuente no disponible en Streamlit, y `scripts.analytics --check` la informa.

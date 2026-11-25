@@ -48,6 +48,7 @@ class Endpoints(Model):
     report_explainability: str
     dashboard: str
     inference_metrics: str
+    data_history: str = "/api/analitica/datos/historico"
 
     @field_validator("*")
     @classmethod

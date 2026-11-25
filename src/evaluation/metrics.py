@@ -10,6 +10,7 @@ from sklearn.metrics import auc, average_precision_score, precision_recall_curve
 
 from src.data.models import LabelField, SEVERITIES
 from src.evaluation.contracts import EvaluationSet, Observation, ScoreKind
+from src.inference.telemetry import Provider, percentiles
 from src.training.metrics import REVIEW
 from src.utils.errors import DatasetError
 
@@ -161,17 +162,13 @@ def curves(rows: tuple[Observation, ...], classes: tuple[str, ...], kind: ScoreK
     return {"kind": kind, "reason": None, "classes": result}
 
 
-def operations(rows: tuple[Observation, ...], quote: dict | None = None) -> dict:
+def operations(rows: tuple[Observation, ...], quote: dict | None = None, *, provider: Provider | None = None) -> dict:
     """Separate observed response provenance, referrals and consumption."""
-    def latency(values: list[float]) -> dict:
-        return {"n": len(values), "p50_s": float(np.quantile(values, .50)) if values else None,
-                "p95_s": float(np.quantile(values, .95)) if values else None}
-
     sent = [row for row in rows if row.flow_seconds is not None]
     usage = [row for row in sent if row.input_tokens is not None and row.output_tokens is not None]
     billed = [row for row in sent if row.cost_usd is not None]
     known = Counter((row.provider, row.model) for row in rows if row.provider)
-    return {
+    measured = {
         "requests": len(sent), "responses": [{"provider": name, "model": model, "n": count}
                                              for (name, model), count in sorted(known.items(), key=lambda item: (item[0][0], item[0][1] or ""))],
         "gemini_observed": sum(row.provider == "gemini" for row in rows),
@@ -179,13 +176,20 @@ def operations(rows: tuple[Observation, ...], quote: dict | None = None) -> dict
         "responses_without_provider": sum(row.provider is None and not row.technical_failure for row in sent),
         "review": dict(Counter(row.review_reason for row in rows if row.review_reason)),
         "format_errors": sum(row.format_error for row in rows), "taxonomy_errors": sum(row.taxonomy_error for row in rows),
-        "flow_latency": latency([row.flow_seconds for row in sent]),
-        "flow_latency_by_responder": {name: latency([row.flow_seconds for row in sent if row.provider == name])
+        "flow_latency": percentiles([row.flow_seconds for row in sent]),
+        "flow_latency_by_responder": {name: percentiles([row.flow_seconds for row in sent if row.provider == name])
                                       for name in ("groq", "gemini")},
-        "provider_latency": {name: latency([row.provider_seconds for row in rows if row.provider == name and row.provider_seconds is not None])
+        "provider_latency": {name: percentiles([row.provider_seconds for row in rows if row.provider_seconds is not None and
+                                               (row.provider == name or (provider == name and row.attempt_outcome is not None))])
                              for name in ("groq", "gemini")},
         "usage_observed": len(usage), "input_tokens_observed": sum(row.input_tokens for row in usage) if usage else None,
         "output_tokens_observed": sum(row.output_tokens for row in usage) if usage else None,
         "billed_observed": len(billed), "cost_usd": sum(row.cost_usd for row in billed) if billed and len(billed) == len(sent) else None,
         "budget": quote,
     }
+    if provider:
+        outcomes = Counter(row.attempt_outcome for row in rows if row.attempt_outcome is not None)
+        measured["isolated_attempts"] = {"provider": provider, "observed": sum(outcomes.values()),
+                                         "without_attempt_trace": len(sent) - sum(outcomes.values()),
+                                         "no_flow_call": len(rows) - len(sent), "outcomes": dict(outcomes)}
+    return measured

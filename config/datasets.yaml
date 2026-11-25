@@ -5,7 +5,8 @@ datasets:
     kind: vcdb_archive
     path: tmp/datasets-real/vcdb-f6f98c0.zip
     sha256: 3882cbd28f587a6a0d39a68b68e8bbf64652e91530ce2a1e8d5be64cc7e8f385
-    provenance: Incidentes públicos históricos; revisión y SHA-256 fijados en scripts/vcdb.py.
+    revision: f6f98c00f66ab35f5b49977a5852ce94a5bb31d1
+    provenance: Repositorio público VERIS Community Database (vz-risk/VCDB). La revisión y el SHA-256 se verifican al cargar.
     labels: [action]
     preview_columns: [incident_id, security_incident]
     limitation: Las acciones VERIS producen etiquetas provisionales; requieren revisión y no cubren toda la taxonomía SOC.
@@ -26,6 +27,16 @@ datasets:
     labels: [suggested_types]
     preview_columns: [source_id, incident_date_parts, suggested_partition]
     limitation: Las sugerencias son provisionales. La cola reservada identifica los casos efectivamente separados para revisión.
+  - id: vcdb_assisted_review
+    name: VCDB con etiquetas asistidas por IA
+    kind: json_cases
+    path: integrations/dataset/vcdb-assisted-review.json
+    sha256: 14c2454d4a8f0400183b523b46a48333ec9b90c6efc4f1f92d8fe2175f968391
+    revision: f6f98c00f66ab35f5b49977a5852ce94a5bb31d1
+    provenance: Relatos protegidos vinculados a incidentes de la revisión fijada de VCDB. Las decisiones asistidas por IA conservan evidencia literal y el estado por campo.
+    labels: [tipo, severidad, activo_afectado]
+    preview_columns: [case, stage]
+    limitation: Muestra exploratoria de Desarrollo y del piloto archivado. Los estados ambiguo, insuficiente y ausente se mantienen sin valor. La reserva conserva su alcance original.
   - id: vcdb_holdout_queue
     name: Candidatos VCDB reservados
     kind: json_cases
@@ -42,13 +53,21 @@ datasets:
     labels: []
     preview_columns: [source_id, disposition, group, redaction_reviewed]
     limitation: La existencia de la plantilla no acredita que los casos estén preparados ni etiquetados.
+  - id: vcdb_development_review
+    name: VCDB independiente para Desarrollo y Validación
+    kind: json_cases
+    path: .venv/soc-runtime/dataset/development-review/reviewed.json
+    provenance: Dos revisiones por campo y adjudicación vinculadas al paquete de Desarrollo y Validación y a la reserva excluida.
+    labels: [tipo, severidad, activo_afectado]
+    preview_columns: [tipo, severidad, activo_afectado]
+    limitation: Los campos insuficientes o ausentes quedan sin etiqueta evaluable. Se requiere también el packet.json de la misma revisión.
   - id: eurepoc
     name: EuRepoC 1.3.2
     kind: csv
     path: tmp/datasets-real/eurepoc_global_dataset_1_3.csv
     sha256: a88ae18a312d2877e70c37856c41e06096f93a13f1e9a306b4fae9eb1ad5c7ce
     revision: "1.3.2"
-    provenance: Snapshot local ya existente; exploración previa en tmp/datasets-real/check_fit.py.
+    provenance: Publicación oficial de EuRepoC registrada con el DOI 10.5281/zenodo.14965395 y SHA-256 fijado.
     labels: [incident_type]
     preview_columns: [incident_id, incident_type, start_date]
     limitation: Su taxonomía original requiere validación antes de relacionarla con las clases del sistema SOC.

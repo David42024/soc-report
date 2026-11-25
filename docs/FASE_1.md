@@ -23,6 +23,26 @@ powershell -ExecutionPolicy Bypass -File .\Start-Soc.ps1
 
 Abre [Streamlit local](http://127.0.0.1:8502), inicia sesión con tu cuenta SOC y elige **Datos del SOC → Cargar inventario**. **Explorar** admite búsqueda por texto protegido, ID, clave y grupo, filtros combinables y paginación. **Catálogo** muestra el esquema, la huella y la cobertura. **Calidad** muestra los criterios y sus evidencias. **Estadística** permite elegir variables, revisar faltantes y exportar figuras. **Manifiestos** muestra la situación de la reserva, genera versiones y permite descargarlas.
 
+La vista inicia en **Fuentes existentes**. En **Estadística** se distinguen los registros, los incidentes con identificador y los grupos vinculados por partición. Las frecuencias muestran denominadores tanto de registros como de grupos, con la procedencia de la etiqueta. Para un perfil reproducible de VCDB y EuRepoC en los archivos locales, ejecuta el comando desde la raíz. Genera únicamente conteos agregados y la auditoría de los filtros del benchmark EuRepoC. Se puede ejecutar con la preparación de la reserva pendiente.
+
+El catálogo muestra **Fuente validada** cuando el archivo coincide con el SHA-256 registrado. **VCDB con etiquetas asistidas por IA** incorpora 40 reportes vinculados a sus incidentes originales. En **Cobertura por clase** se muestran las decisiones por tipo, severidad y activo, incluidos los estados ambiguo, insuficiente y ausente. Los cruces pueden mostrar etiquetas asistidas o de la taxonomía original según el estrato de procedencia.
+
+En **Histórico operativo** se puede filtrar por fecha, tipo y severidad. La composición mensual muestra conteos y porcentajes sobre el total del mes y naturaleza después de aplicar los filtros. Las descargas JSON incluyen las filas, los filtros, la procedencia y una huella de contenido. El detalle operativo paginado conserva los permisos de exportación del SOC.
+
+En **Demostración sintética → Histórico sintético** los 640 casos artificiales se distribuyen entre enero y diciembre de 2025. El calendario usa la semilla del módulo y también está disponible en **Estadística → Tendencias**. Los filtros, el cursor y las exportaciones funcionan sobre esta cohorte local con la marca DEMO. Los conteos de revisiones y derivaciones son simulados.
+
+```powershell
+.venv/Scripts/python.exe -m scripts.soc_public_eda --output runs/phase1/eda-fuentes-publicas.json
+```
+
+### Análisis exploratorios e histórico
+
+- **Cobertura por clase.** Selecciona la etiqueta y consulta todas las fuentes o aplica los filtros de la fuente elegida. La tabla distingue procedencia, estado de revisión, registros y grupos por partición. La reserva se resume con sus conteos de preparación y etiquetas por objetivo.
+- **Filtros y duplicados.** Reproduce la selección de EuRepoC y compara la distribución anterior y posterior al filtrado. Los recortes se cuentan por tipo original y las descripciones iguales se registran como agrupaciones. Se muestran los grupos compartidos de las particiones declaradas y los candidatos de similitud que cruzan la reserva.
+- **Cruces entre variables.** Selecciona variables y procedencia de ambos campos. La restricción a revisión humana es opcional. En VCDB se puede explorar acción y activo VERIS y cruzar las etiquetas asistidas. EuRepoC ofrece intensidad ponderada por tipo original.
+- **Texto por clase.** Compara longitud, descripciones cambiadas por la protección y señal léxica de idioma. Los términos distintivos se calculan dentro de una misma naturaleza y procedencia con el vocabulario protegido.
+- **Tendencias.** Agrupa por año o mes según la precisión disponible. VCDB conserva fechas parciales y EuRepoC distingue inicio, fin y actualización. Las fechas de publicación aparecen cuando la fuente las registra. **Histórico operativo** usa filtros de fecha de recepción en Lima, tipo y severidad. El cursor combina fecha e identificador, y la serie mensual agrega todo el intervalo filtrado. **Histórico sintético** usa el mismo contrato de consulta sobre los casos DEMO locales.
+
 Administrador, Analista y Gestor pueden consultar. Administrador y Analista pueden guardar revisiones y manifiestos. En **Explorar**, elige un registro y abre **Editar metadatos**. Para confirmar una referencia, selecciona **Revisado**, indica los campos que validaste y marca la confirmación de guardado. El historial muestra los cambios protegidos, el revisor, la fecha UTC, la huella y el identificador de la operación auditada.
 
 ## Inventario observado
@@ -31,6 +51,7 @@ Administrador, Analista y Gestor pueden consultar. Administrador y Analista pued
 | --- | --- | ---: | --- |
 | VERIS VCDB original | `tmp/datasets-real/vcdb-f6f98c0.zip`, ZIP de JSON validados | 10.047 | Acciones y activos VERIS, resumen cuando existe, revisión del repositorio `f6f98c0` |
 | Índice VCDB | `.venv/soc-runtime/dataset/preview.json`, JSON | 1.732 | Sugerencias de tipo, referencias y partición provisional. Se reprodujo y se cotejó con el ZIP |
+| VCDB con etiquetas asistidas por IA | `integrations/dataset/vcdb-assisted-review.json` | 40 | 32 casos de Desarrollo y 8 del piloto archivado, con decisiones de tipo, severidad y activo |
 | Piloto VCDB | `integrations/dataset/vcdb-pilot.json`, JSON | 8 | Referencia humana de tipo para los ocho. El piloto carece de referencia de severidad y activo |
 | Cola reservada | `.venv/soc-runtime/dataset/holdout-review-queue.json`, JSON | 160 | Selección de candidatos |
 | Preparación reservada | `.venv/soc-runtime/dataset/holdout-preparation.json`, JSON | 160 | Decisión de inclusión, grupo y redacción |
@@ -71,6 +92,25 @@ npm.cmd run build --prefix frontend
 ~~~
 
 Para verificar la reproducibilidad con datos reales, carga el inventario y guarda un manifiesto. Actualiza el inventario y guarda una segunda versión mientras se mantengan los mismos archivos, las mismas revisiones y el mismo corte de FastAPI. Compara `content_sha256` y usa **Preparar descarga** para validar la lectura de la versión guardada.
+
+### Contrato del histórico y de sus descargas
+
+`GET /api/analitica/datos/historico` acepta `desde`, `hasta`, `tipo`, `severidad`, `solo_reales` y `limite`. Usa `antes_fecha` y `antes_id` juntos para obtener la página siguiente. Con `incluir_serie=true` devuelve `serie` y `distribucion` sobre el intervalo completo. Cada porcentaje usa el total del mes y naturaleza tras aplicar los filtros. La consulta excluye DEMO de forma predeterminada. PostgreSQL agrupa los resultados por mes, naturaleza y clase. El índice por recepción e identificador permite recorrer el detalle.
+
+Las exportaciones JSON guardan las filas, los filtros, el origen y, cuando corresponde, la revisión de la fuente, su SHA-256 y los denominadores. La consulta textual se registra como huella para proteger el texto buscado. `content_sha256` identifica el contenido exportado. El detalle operativo se descarga por página con cuenta Gestor o Administrador. La demostración también permite descargar la página sintética.
+
+### Verificación del 24 de noviembre de 2026
+
+| Verificación | Resultado observado |
+| --- | --- |
+| Fuentes públicas | VCDB original con 10.047 filas y EuRepoC 1.3.2 con 3.414. El filtro del benchmark EuRepoC conserva 1.681 registros en 1.679 grupos |
+| VCDB asistido | 40 reportes y 120 decisiones. 99 etiquetadas, 3 ambiguas, 10 con evidencia insuficiente y 8 ausentes |
+| Histórico operativo autenticado | 2 reportes reales en un mes. Se verificaron filtros, paginación y composición mensual |
+| Histórico DEMO autenticado | 640 casos en 12 meses. Se comprobaron las vistas de EDA, los filtros combinados, la navegación en ambos sentidos y las tres descargas JSON |
+| Pruebas de regresión del EDA | 25 aprobadas, con la cohorte sintética y el contrato del histórico operativo |
+| Carga técnica en PostgreSQL | 50.000 filas temporales derivadas de 607 incidentes públicos VCDB. Se verificaron totales, páginas sin duplicados y el índice de recepción e identificador |
+
+En carga técnica, la mediana fue de 113,60 ms incluyendo DEMO, 78,86 ms excluyéndolo y 16,43 ms con tipo y severidad. Cada escenario tuvo cuatro mediciones. Las 50.000 filas pertenecieron a tablas temporales. El histórico operativo requiere una ventana más amplia para evaluar tendencias reales. Los registros de auditoría y las evidencias de las pruebas se guardan localmente bajo `runs/`. [Comandos y rutas de reproducción](REPLICABILIDAD.md#reproducir-el-eda)
 
 ## Resultados del 10 de noviembre de 2026
 

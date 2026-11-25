@@ -89,10 +89,40 @@ def percentiles(values: list[float]) -> dict:
             "p95_s": float(np.quantile(values, .95)) if values else None}
 
 
-def observed_metrics(rows: list[dict], minimum: int, objective: float) -> dict:
+def notification_deadline(rows: list[dict], as_of: str, objective: float) -> dict:
+    """Include unnotified reports that have already reached the time objective."""
+    counts = dict.fromkeys(("timely", "late", "overdue_unnotified", "waiting", "invalid_timing"), 0)
+    for row in rows:
+        received, notified = row.get("received_at"), row.get("notified_at")
+        age = elapsed(received, as_of)
+        if age is None:
+            state = "invalid_timing"
+        elif notified is None:
+            state = "overdue_unnotified" if age >= objective else "waiting"
+        else:
+            duration = elapsed(received, notified)
+            if duration is None or duration > age:
+                state = "invalid_timing"
+            else:
+                state = "timely" if duration < objective else "late"
+        counts[state] += 1
+    decided = counts["timely"] + counts["late"] + counts["overdue_unnotified"]
+    return {"as_of": as_of, "objective_seconds": objective, **counts, "decided": decided,
+            "timely_fraction": counts["timely"] / decided if decided else None}
+
+
+def observed_metrics(rows: list[dict], minimum: int, objective: float, *, as_of: str | None = None) -> dict:
     """Summarize unique non-DEMO reports, keeping missing provenance observable."""
     eligible = [row for row in rows if not row["demo"]]
     responder, attempts, repeated = Counter(), [], defaultdict(list)
+    stage_fields = {"classification": ("received_at", "classified_at"),
+                    "routing": ("classified_at", "assigned_at"),
+                    "notification": ("assigned_at", "notified_at"),
+                    "end_to_end": ("received_at", "notified_at")}
+    stage_times = {stage: [] for stage in stage_fields}
+    route_times = {name: {"reports": 0, **{stage: [] for stage in stage_fields}} for name in
+                   ("groq_directo", "gemini_respaldo", "gemini_reintento", "salida_protectora", "sin_traza")}
+    retry_times = []
     traces, technical_fallbacks = 0, 0
     for row in eligible:
         captured = row.get("input") or {}
@@ -103,13 +133,31 @@ def observed_metrics(rows: list[dict], minimum: int, objective: float) -> dict:
             traces += 1
             technical_fallbacks += trace["technical_fallback"]
             attempts.extend(trace["attempts"])
+            if len(trace["attempts"]) == 3:
+                retry_times.append(trace["attempts"][-1]["seconds"])
+            if trace["outcome"] == "protective":
+                route = "salida_protectora"
+            elif not trace["technical_fallback"]:
+                route = "groq_directo"
+            else:
+                route = "gemini_reintento" if len(trace["attempts"]) == 3 else "gemini_respaldo"
+        else:
+            route = "sin_traza"
+        route_times[route]["reports"] += 1
+        for stage, (start, end) in stage_fields.items():
+            value = elapsed(row.get(start), row.get(end))
+            if value is not None:
+                stage_times[stage].append(value)
+                route_times[route][stage].append(value)
         identity = tuple(captured.get(key) for key in ("input_sha256", "provider", "model", "prompt_sha256"))
         if all(identity) and row["origin"] != "fallback":
             repeated[identity].append((row["tipo"], row["severidad"], row.get("activo_afectado")))
-    measured = {name: percentiles([value for row in eligible if (value := elapsed(row["received_at"], row.get(field))) is not None])
-                for name, field in (("classification", "classified_at"), ("end_to_end", "notified_at"))}
+    measured = {stage: percentiles(values) for stage, values in stage_times.items()}
     measured["providers"] = {name: percentiles([attempt["seconds"] for attempt in attempts if attempt["provider"] == name])
                              for name in ("groq", "gemini")}
+    measured["routes"] = {name: {"reports": timings["reports"], **{stage: percentiles(timings[stage]) for stage in stage_fields}}
+                          for name, timings in route_times.items()}
+    measured["gemini_retry"] = percentiles(retry_times)
     repeats = [predictions for predictions in repeated.values() if len(predictions) > 1]
     latest = measured["end_to_end"]
     comparison = ("sin_mediciones" if latest["p95_s"] is None else
@@ -117,6 +165,9 @@ def observed_metrics(rows: list[dict], minimum: int, objective: float) -> dict:
     critical = [row for row in eligible if row.get("human_severity") == "critica"]
     classified_critical = [row for row in critical if row["origin"] != "fallback"]
     lower = sum(row["severidad"] != "critica" for row in classified_critical)
+    automated_critical = [row for row in classified_critical if not row["review"]]
+    automated_lower = sum(row["severidad"] != "critica" for row in automated_critical)
+    critical_review = len(critical) - len(automated_critical)
     return {"rows": len(rows), "demo_excluded": len(rows) - len(eligible), "non_demo": len(eligible),
             "traces": traces, "without_trace": len(eligible) - traces,
             "responders": [{"provider": provider, "model": model, "n": n} for (provider, model), n in responder.items()],
@@ -134,7 +185,11 @@ def observed_metrics(rows: list[dict], minimum: int, objective: float) -> dict:
             "critical_protective": len(critical) - len(classified_critical),
             "critical_lower": lower,
             "critical_lower_rate": lower / len(classified_critical) if classified_critical else None,
+            "critical_automatic": len(automated_critical), "critical_automatic_lower": automated_lower,
+            "critical_review": critical_review,
+            "critical_fnr_including_review": (automated_lower + critical_review) / len(critical) if critical else None,
             "latency": measured, "target_p95_seconds": objective, "sample_minimum": minimum,
+            **({"notification_deadline": notification_deadline(eligible, as_of, objective)} if as_of is not None else {}),
             "sample_sufficient": latest["n"] >= minimum, "target_comparison": comparison,
             "compliance": "pendiente_de_evidencia_representativa",
             "repeatability": {"groups": len(repeats), "observations": sum(map(len, repeats)),

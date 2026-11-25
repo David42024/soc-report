@@ -14,7 +14,8 @@ from src.inference.experimental import CloudParameters
 from src.reports.figures import export_png
 from src.reports.presentation import TableGuide
 from src.reports.training_presentation import (
-    external_table, fold_plot, log_table, partition_table, readiness_table, stability_plot, summary_table, trial_plot, validation_table,
+    external_table, fold_plot, log_table, partition_table, readiness_table, stability_plot, summary_table, threshold_table,
+    trial_plot, validation_table,
 )
 from src.training.local import FAMILY_NAMES
 from src.training.runs import JobSpec
@@ -233,8 +234,11 @@ def results_view(result: dict) -> None:
     chart(trial_plot(fold, runtime.settings.figures), "trials")
     chart(stability_plot(family, runtime.settings.figures), "estabilidad")
     render_table(*validation_table(family))
+    winner = family["validation_selection"]["winner"]
+    if winner.get("threshold_sweep"):
+        render_table(*threshold_table(winner))
     with st.expander("Configuración seleccionada y huellas"):
-        st.json({"configuración": family["validation_selection"]["winner"]["configuration"],
+        st.json({"configuración": winner["configuration"],
                  "artefacto": family["artifact"], "partición_sha256": result["partition_sha256"],
                  "evaluaciones_de_prueba": result["test_evaluations"]}, expanded=False)
     st.download_button("Descargar informe de ejecución", json.dumps(result, ensure_ascii=False, indent=2).encode(),

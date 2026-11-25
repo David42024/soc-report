@@ -6,7 +6,7 @@ from pydantic import SecretStr
 import pytest
 
 from src.data.catalog import DatasetCatalog
-from src.data.demo import demo_path, demo_summary
+from src.data.demo import HISTORY_YEAR, demo_path, demo_summary
 from src.data.models import SEVERITIES, TARGETS, TYPES
 from src.data.workspace import DataWorkspace
 from src.utils.errors import DatasetError
@@ -30,6 +30,7 @@ def test_complete_demo_manifest_preserves_real_reserve(settings, api):
     for record in records:
         assert record.title and record.description and record.nature == "sintetica"
         assert all(record.label(field).provenance == "simulacion" and not record.label(field).human_reference for field in TARGETS)
+    assert len({record.dates["recepcion_soc"][:7] for record in records}) == 12
     reserved = {view.groups.by_record[row.key] for row in records if row.partition == "reservado"}
     development = {view.groups.by_record[row.key] for row in records if row.partition == "desarrollo"}
     assert not reserved & development
@@ -67,3 +68,31 @@ def test_read_only_role_cannot_create_demo(data_workspace):
     assert len(workspace.open_demo(token).inventory.records()) == 640
     with pytest.raises(DatasetError, match="rol"):
         workspace.save_manifest(workspace.open_demo(token), token)
+
+
+def test_demo_history_filters_and_pages_without_reading_operational_reports(data_workspace, monkeypatch):
+    workspace, token, _, _ = data_workspace
+
+    def unexpected_operational_request(*_):
+        pytest.fail("Synthetic history queried operational reports")
+
+    monkeypatch.setattr(workspace.api, "data_history", unexpected_operational_request)
+    query = workspace.demo_history_page
+    first = query({"incluir_serie": True, "limite": 1}, token)
+    assert len(first["serie"]) == 12 and sum(row["Registros"] for row in first["serie"]) == 640
+    assert {row["Naturaleza"] for row in first["serie"]} == {"DEMO"}
+    assert first == query({"incluir_serie": True, "limite": 1}, token)
+    second = query({"limite": 1, **first["siguiente"]}, token)
+    top, following = first["registros"][0], second["registros"][0]
+    assert top["recibido_at"] == following["recibido_at"] and top["id"] > following["id"]
+    assert top["demo"] and following["demo"] and second["serie"] is second["distribucion"] is None
+    selection = {"desde": f"{HISTORY_YEAR}-12-01", "hasta": f"{HISTORY_YEAR}-12-31", "tipo": top["tipo"],
+                 "severidad": top["severidad"], "limite": 100, "incluir_serie": True}
+    filtered = query(selection, token)
+    count = len(filtered["registros"])
+    assert count == filtered["serie"][0]["Registros"] > 0
+    assert all(row["recibido_at"].startswith(f"{HISTORY_YEAR}-12-") and row["tipo"] == top["tipo"]
+               and row["severidad"] == top["severidad"] for row in filtered["registros"])
+    assert all(row["Total del período"] == count and row["% del período"] == 100 for row in filtered["distribucion"])
+    assert query({"solo_reales": True, "incluir_serie": True}, token)["serie"] == []
+    assert not demo_path(workspace.settings).exists()

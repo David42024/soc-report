@@ -10,7 +10,10 @@ from __future__ import annotations
 import argparse
 import sys
 
+import optuna
+
 from src.benchmark.runner import FAMILIES, directory, run_benchmark
+from src.benchmark.samplers import run_sampler_comparison
 from src.utils.config import load_config
 from src.utils.errors import AnalyticsError
 from src.utils.reproducibility import seed_everything
@@ -20,14 +23,30 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, help="Semilla (por defecto la de config/analytics.yaml).")
     parser.add_argument("--trials", type=int, help="Trials de Optuna por fold externo y modelo.")
+    parser.add_argument("--compare-samplers", action="store_true", help="Comparar TPE con búsqueda aleatoria sin evaluar Prueba.")
+    parser.add_argument("--startup-trials", type=int, help="Ensayos aleatorios iniciales de TPE en la comparación.")
     parser.add_argument("--min-groups", type=int, default=20, help="Grupos mínimos por clase para conservarla.")
     parser.add_argument("--no-figure", action="store_true", help="No exportar la figura PNG.")
     args = parser.parse_args()
+    if args.startup_trials is not None and not args.compare_samplers:
+        parser.error("--startup-trials requiere --compare-samplers.")
     try:
         settings = load_config()
         seed = settings.seed if args.seed is None else args.seed
-        trials = settings.training.default_trials_per_fold if args.trials is None else args.trials
         seed_everything(seed)
+        if args.compare_samplers:
+            trials = settings.optimization.default_trials if args.trials is None else args.trials
+            startup = settings.optimization.startup_trials if args.startup_trials is None else args.startup_trials
+            optuna.logging.set_verbosity(optuna.logging.ERROR)
+            result, output = run_sampler_comparison(settings, seed=seed, trials=trials, startup_trials=startup,
+                                                    min_groups=args.min_groups)
+            for family, records in result["families"].items():
+                print(f"{family}: F1 externo Random {records['random']['summary']['mean']:.4f}; "
+                      f"TPE {records['tpe']['summary']['mean']:.4f}; "
+                      f"diferencia {records['comparison']['mean_delta_tpe_minus_random']:+.4f}")
+            print(output)
+            return 0
+        trials = settings.training.default_trials_per_fold if args.trials is None else args.trials
         result = run_benchmark(settings, seed=seed, trials=trials, min_groups=args.min_groups, figure=not args.no_figure)
     except AnalyticsError as error:
         print(str(error), file=sys.stderr)

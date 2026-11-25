@@ -1,6 +1,6 @@
 # Protocolo de anotación y custodia del Caso 06
 
-Versión propuesta 1.0. Aplica a la reserva VCDB y a las referencias de Desarrollo y Validación. La rúbrica toma los diez tipos y cuatro severidades del SPEC §8, el criterio de evidencia del prompt vigente y los contratos del repositorio. El responsable SOC confirma su aplicación antes de repartir el material. [SPEC v2.1](<C:/Users/USERJSSV/Downloads/ARCHIVO_SPEC_SOC_Caso06_Concordante_Groq_Gemini.docx>) · [Prompt vigente](../integrations/langflow/prompt.txt) · [Orientación sobre priorización y triaje de NIST](https://csrc.nist.gov/pubs/sp/800/61/r3/final)
+Versión 2 propuesta. Aplica a la reserva VCDB y a las referencias de Desarrollo y Validación. La rúbrica toma los diez tipos y cuatro severidades del SPEC §8, el criterio de evidencia del prompt vigente y los contratos del repositorio. El responsable SOC confirma su aplicación antes de repartir el material. [SPEC v2.1](<C:/Users/USERJSSV/Downloads/ARCHIVO_SPEC_SOC_Caso06_Concordante_Groq_Gemini.docx>) · [Prompt vigente](../integrations/langflow/prompt.txt) · [Orientación sobre priorización y triaje de NIST](https://csrc.nist.gov/pubs/sp/800/61/r3/final)
 
 ## Preparación y acceso
 
@@ -12,7 +12,7 @@ Versión propuesta 1.0. Aplica a la reserva VCDB y a las referencias de Desarrol
 
 ## Rúbrica de decisión
 
-Cada decisión por campo registra estado (`etiquetado`, `insuficiente`, `ambiguo` o `ausente`), valor cuando corresponda, fragmento literal o referencia interna verificable y una nota breve de criterio. `ausente` se reserva al activo cuando el texto claramente carece de una mención. Conservar el caso y su falta de evidencia en los conteos de elegibilidad. Ninguno de esos estados es un tipo de incidente, un valor de severidad ni un nombre de activo.
+Cada decisión por campo registra estado (`etiquetado`, `insuficiente`, `ambiguo` o `ausente`) y una nota breve de criterio. Para `etiquetado` son obligatorios el valor y una cita literal del título o la descripción protegida. `ausente` se reserva al activo cuando el texto claramente carece de una mención. Conservar el caso y su falta de evidencia en los conteos de elegibilidad. Los estados sin etiqueta permanecen en el denominador de las referencias revisadas.
 
 ### Tipo
 
@@ -53,11 +53,11 @@ Para el cotejo se propone la comparación textual exacta tras NFKC, minúsculas 
 - El responsable fija la huella SHA-256 del paquete y de la rúbrica. Cada revisor entrega una decisión por caso incluido y por variable sin acceso al archivo del otro. Registrar identificador, huellas, fecha, estados, evidencia y notas en el formulario de trabajo. Con todos los candidatos incluidos habría 320 registros de revisión, 160 por revisor, y hasta 960 decisiones iniciales de campo entre ambos. Las exclusiones de preparación reducen esos máximos.
 - Antes de adjudicar, cotejar correspondencia con el paquete, duplicados, etiquetas válidas, literalidad de fragmentos y estados faltantes. Informar proporción de acuerdo y denominadores sobre pares comparables. Por campo, conservar la matriz de discrepancias y los faltantes. El kappa nominal de tipo y el ponderado cuadrático de severidad sirven como diagnósticos si el soporte y la variación lo permiten. Para activo usar acuerdo textual con la normalización declarada.
 - La persona adjudicadora revisa todas las discrepancias y los casos ambiguos. Registrar identidad, UTC, valores originales, decisión final, fragmento y motivo. Si persiste la insuficiencia, conservarla por objetivo y reportar su efecto sobre la cobertura. Si el formato de tipo exige excluir ese caso, conservar la versión de trabajo, registrar el motivo y emitir el paquete definitivo con huella nueva antes de cualquier evaluación. Un responsable distinto valida la resolución de los casos marcados, la privacidad y los campos obligatorios antes de publicar.
-- Los formularios ampliados de severidad y activo son **evidencia de trabajo**. El CLI `vcdb_review` recibe y adjudica hoy solo `tipo`. Las propiedades opcionales en `ReviewedCase` no comprueban revisores independientes para otros campos. `holdout_status` y `_sealed_real` tampoco los habilitan. Se necesita una ampliación versionada del contrato analítico y pruebas de procedencia por campo antes de publicar un sello de severidad o activo. [Revisión existente](../scripts/vcdb_review.py) · [Sello de Fase 1](../src/data/manifest.py) · [Lector de Fase 3](../src/evaluation/dataset.py)
+- Las planillas versión 2 exigen los tres campos para cada caso, dos identidades distintas, fecha UTC, huella del paquete y huella de la rúbrica. Una tercera persona adjudica las discrepancias por campo y cualquier ambigüedad, aunque ambos revisores coincidan en marcarla. Datos y Evaluación comprueban los conteos por estado. Cada evaluación usa el subconjunto etiquetado para el objetivo y conserva el denominador completo de la reserva. [Revisión por campo](../scripts/vcdb_review.py) · [Sello de Fase 1](../src/data/manifest.py) · [Lector de Fase 3](../src/evaluation/dataset.py)
 
 El [formulario por campo](../runs/validacion-caso06/20261111T182925Z/coordinacion/formulario-de-trabajo.json) indica qué registrar antes de consolidar las referencias. La información sensible y las decisiones por caso permanecen en el área de trabajo privada.
 
-## Preparar y sellar el tipo mediante el CLI existente
+## Preparar las planillas y sellar la reserva
 
 Usar los comandos después de completar inclusión, privacidad y agrupación. Ejecutarlos desde la raíz del repositorio. Entregar cada planilla de revisión por separado.
 
@@ -68,18 +68,30 @@ $cola = '.venv/soc-runtime/dataset/holdout-review-queue.json'
 $preparacion = Join-Path $validacion 'coordinacion/preparacion-trabajo.json'
 $paquete = Join-Path $validacion 'coordinacion/paquete-tipo'
 
-.venv/Scripts/python.exe -m scripts.vcdb_review packet --archive $archivo --queue $cola --preparation $preparacion --output $paquete
+.venv/Scripts/python.exe -m scripts.vcdb_review packet --archive $archivo --queue $cola --preparation $preparacion --rubric docs/PROTOCOLO_ANOTACION_CASO06.md --output $paquete
 ```
 
-Una vez archivadas las dos planillas de tipo completadas y la adjudicación, generar el sello en el espacio de trabajo. Pasar un objeto JSON vacío como adjudicación si hubo acuerdo total. El CLI exige que las claves de adjudicación coincidan con todas las discrepancias.
+Una vez archivadas las dos planillas completadas y la adjudicación, generar el sello. La adjudicación es un mapa `source_id → campo → {adjudicator, decided_at, decision}`. `decision` usa la misma estructura de las planillas. Si hubo acuerdo total y sin ambigüedades se usa `{}`.
 
 ```powershell
-.venv/Scripts/python.exe -m scripts.vcdb_review freeze --archive $archivo --packet (Join-Path $paquete 'packet.json') --review-a (Join-Path $paquete 'review-a.json') --review-b (Join-Path $paquete 'review-b.json') --adjudication (Join-Path $paquete 'adjudicacion-tipo.json') --output (Join-Path $paquete 'holdout-reviewed.json')
+.venv/Scripts/python.exe -m scripts.vcdb_review freeze --archive $archivo --packet (Join-Path $paquete 'packet.json') --review-a (Join-Path $paquete 'review-a.json') --review-b (Join-Path $paquete 'review-b.json') --adjudication (Join-Path $paquete 'adjudicacion.json') --output (Join-Path $paquete 'holdout-reviewed.json')
 ```
 
 Custodia valida la coincidencia entre archivos de preparación y sello. Una configuración analítica de trabajo puede referenciar esas copias mediante `registry_file` y `data.sealed_holdout_file` en una variante indicada por `SOC_ANALYTICS_CONFIG`. Mantener la lista histórica de exposiciones al cambiar la ubicación del sello, pues el lector busca ejecuciones previas junto al archivo configurado. Verificarlo con las fuentes históricas y publicar un nuevo manifiesto desde **Datos del SOC** con el rol autorizado. No sobrescribir la plantilla original ni las evidencias de fases previas. [Carga de configuración](../src/utils/config.py) · [Validación de historial](../src/data/sources.py)
 
 ## Autorización de la evaluación
+
+Para preparar referencias externas a la reserva con VCDB, `select --exclude-reserve` crea una cola de Desarrollo y Validación. Se excluyen identificadores y referencias URL de la cola reservada, de los pilotos y de casos ya seleccionados. La salida conserva la huella del contenido de la cola reservada y tiene un estado diferente del que acepta el sellador de Prueba. La preselección sigue requiriendo revisar campañas, privacidad y etiquetas.
+
+```powershell
+.venv/Scripts/python.exe -m scripts.vcdb_review select --archive tmp/datasets-real/vcdb-f6f98c0.zip --exclude-reserve .venv/soc-runtime/dataset/holdout-review-queue.json --per-type 8 --seed soc-vcdb-development-v1 --output runs/validacion-caso06/20261111T182925Z/coordinacion/candidatos-desarrollo-v1.json
+```
+
+La primera ejecución generó 32 candidatos. La cola ampliada tiene 120 candidatos, 30 por estrato provisional, y su preparación precarga 120 resúmenes retrospectivos protegidos. Los campos de decisión, grupo y aprobación de privacidad quedan pendientes. Esta cola excluye IDs y URLs de los 160 candidatos reservados y mantiene la huella de esa reserva. [Cola ampliada](../runs/validacion-caso06/20261111T182925Z/coordinacion/candidatos-desarrollo-v2.json) · [Preparación protegida](../runs/validacion-caso06/20261111T182925Z/coordinacion/preparacion-desarrollo-v2.json).
+
+Para las planillas abiertas, añadir `--reserve $cola` a `init`, `packet` y `freeze`. Usar la cola abierta en `--queue` y la misma rúbrica en `packet`. `init --archive $archivo` permite precargar el texto retrospectivo protegido. Tras la adjudicación, el catálogo carga `reviewed.json` y su `packet.json` contiguo desde `.venv/soc-runtime/dataset/development-review/`. Datos valida el original, el paquete y la reserva excluida antes de incorporar las etiquetas al manifiesto.
+
+Con cinco grupos de Prueba por clase, el redondeo de 70/15/15 exige entre 27 y 32 casos abiertos de esa clase. Con 40 casos sellados exige entre 225 y 231 abiertos. Tras excluir reserva, pilotos y referencias coincidentes, los máximos preliminares que incluye el piloto son 119 para acceso no autorizado, 199 para malware, 70 para phishing y 846 para uso indebido. Estos máximos se calculan antes de agrupar campañas y usan los estratos VERIS provisionales. La adjudicación real decide el alcance final y la compatibilidad de las cuotas. [Cálculo de capacidad y huellas](../runs/validacion-caso06/20261111T182925Z/coordinacion/capacidad-cuotas-vcdb-v1.json).
 
 1. Conseguir referencias independientes de la reserva para Desarrollo y Validación. La comprobación actual pide al menos cinco grupos de Desarrollo y uno distinto de Validación por clase. Eso es un mínimo técnico. Hoy existen dos por clase en cuatro clases de tipo, por lo que faltan al menos 16 grupos externos a la reserva para ese alcance. Las seis clases restantes carecen de referencias en el piloto.
 2. Definir si el primer estudio cubre esas cuatro clases o todo el catálogo. Para un estudio de cuatro, informar como fuera del alcance las clases restantes y conservar las predicciones inesperadas en el análisis. Para las diez, diseñar una ampliación de selección y verificación dentro de las fuentes locales antes de sellar. El índice VCDB actual se basa en cuatro correspondencias VERIS y los tipos EuRepoC requieren mapeo y revisión independientes.

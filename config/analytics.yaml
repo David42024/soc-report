@@ -18,6 +18,7 @@ api:
     report_explainability: /api/reportes/{report_id}/explicabilidad
     dashboard: /api/dashboard
     inference_metrics: /api/analitica/inferencia/indicadores
+    data_history: /api/analitica/datos/historico
 flow_validation:
   export_file: integrations/langflow/cybersecurity_classifier.json
   component_file: integrations/langflow/cloud_classifier_model.py
@@ -132,7 +133,7 @@ training:
     seconds_between_calls: 5
     attempts_per_flow: 3
     max_consecutive_errors: 3
-    approved_component_sha256: 50175dc0cfc0afb741a2c7ac1456db11585a946596321ceb967032be4d776c95
+    approved_component_sha256: a7233330833bbc4cdd4a2c2cdf1e0a4c2005ff09e89c2bb1b6a939acbce99f34
     max_prompt_chars: 2500
     max_case_chars: 3500
     max_cost_per_flow_usd: "0"

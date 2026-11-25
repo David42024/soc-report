@@ -6,13 +6,14 @@ from contextlib import nullcontext
 from dataclasses import asdict
 from decimal import Decimal, InvalidOperation
 import logging
+from time import monotonic
 
 from pydantic import SecretStr
 
 from scripts.soc_dataset import run_lock
 from src.data.manifest import ManifestStore
 from src.data.models import content_hash
-from src.evaluation.contracts import Observation
+from src.evaluation.contracts import Observation, PROVIDER_FAMILIES
 from src.evaluation.dataset import final_selection, load_test, readiness
 from src.evaluation.inference_stats import compare, uncertainty
 from src.evaluation.metrics import curves, operations, report_metrics
@@ -50,7 +51,10 @@ class EvaluationWorkspace:
                 continue
             try:
                 result = self.training.verified(row["run_id"], "result.json")
-                selections.extend({**row, "family": family} for family in result["families"])
+                for family, outcome in result["families"].items():
+                    selections.append({**row, "family": family})
+                    if family == "langflow" and outcome["artifact"].get("isolated_provider_mode") is True:
+                        selections.extend({**row, "family": arm} for arm in PROVIDER_FAMILIES)
             except (AnalyticsError, KeyError, TypeError):
                 LOGGER.warning("Se omitió una corrida de Fase 2 sin resultado verificable.")
         verified_runs = list({row["run_id"]: row for row in selections}.values())
@@ -84,9 +88,9 @@ class EvaluationWorkspace:
     def _evaluate(self, phase2: str, family: str, authorize: Callable[[str], None], *,
                   verify_actor: Callable[[], None] | None = None, budget: str = "0", approved: bool = False) -> dict:
         selected, record, spec, partition = final_selection(self.training, phase2, family)
+        provider = PROVIDER_FAMILIES.get(family)
         if verify_actor is None and spec.source != "sintetico":
             raise AnalyticsError("El comando técnico solo admite la prueba sintética.")
-        dataset = load_test(self.settings, record, spec, partition)
         policy = self.settings.evaluation
         quote = cloud = None
         estimator = None
@@ -98,7 +102,7 @@ class EvaluationWorkspace:
                 amount = Decimal(budget)
                 if not amount.is_finite() or not 0 <= amount <= 10000:
                     raise ValueError
-                params, quote = cloud_options(selected, self.settings, len(dataset.cases), amount, approved)
+                params, quote = cloud_options(selected, self.settings, sum(partition.test.counts.values()), amount, approved)
             except (InvalidOperation, ValueError):
                 raise AnalyticsError("Ingresa un presupuesto en USD válido.") from None
             if verify_actor is None or not quote["authorized"]:
@@ -109,6 +113,8 @@ class EvaluationWorkspace:
         else:
             if record["environment"]["software"].get("scikit-learn") != software.get("scikit-learn"):
                 raise AnalyticsError("La versión de scikit-learn difiere de la usada para publicar el modelo final.")
+        dataset = load_test(self.settings, record, spec, partition)
+        if not spec.cloud:
             estimator = local_model(selected, dataset, self.settings)
         meta = {"phase": 3, "schema_version": 1, "phase2_run_id": phase2, "family": family,
                 "phase2_result_sha256": selected.source_result_sha256, "configuration_sha256": selected.identity(spec.target),
@@ -116,6 +122,7 @@ class EvaluationWorkspace:
                 "target": spec.target, "source": spec.source, "reference": "humana_independiente" if spec.source == "real" else "prueba_tecnica",
                 "seal_sha256": dataset.seal_sha256, "dataset_sha256": dataset.dataset_sha256,
                 "manifest_version": dataset.manifest_version, "classes": list(dataset.classes),
+                "reference_status": dataset.reference_status,
                 "groups": len({row.group for row in dataset.cases}), "rows": len(dataset.cases),
                 "seed": self.settings.seed, "policy": policy.model_dump(mode="json"),
                 "software": software, "created_at_utc": utc()}
@@ -130,17 +137,21 @@ class EvaluationWorkspace:
                 observations: tuple[Observation, ...] = ()
                 partial: list[Observation] = []
                 try:
+                    started = monotonic()
                     if cloud:
                         for row in dataset.cases:
                             partial.append(cloud.predict(row))
+                        scoring_seconds = monotonic() - started
                         cloud.finish()
                         observations, kind = tuple(partial), None
                     else:
                         observations, kind = local_predictions(estimator, dataset, family)
+                        scoring_seconds = monotonic() - started
                     report = {**meta, "status": "completa", "completed_at_utc": utc(), "score_kind": kind,
                               "metrics": report_metrics(observations, dataset), "curves": curves(observations, dataset.classes, kind),
                               "uncertainty": uncertainty(observations, dataset.classes, spec.target, kind, policy, self.settings.seed),
-                              "operations": operations(observations, quote),
+                              "operations": operations(observations, quote, provider=provider),
+                              "scoring_seconds": scoring_seconds,
                               "predictions": [asdict(row) for row in observations]}
                     errors = {row.key for row in observations if not row.correct}
                     excerpts = {row.key: {"title": row.title[:policy.inspection_characters],
@@ -149,7 +160,7 @@ class EvaluationWorkspace:
                     return self.store.publish(run_id, report, excerpts)
                 except Exception as error:
                     self.store.failure(run_id, {**meta, "status": "fallida", "error_type": type(error).__name__,
-                                               "operations": operations(tuple(partial), quote), "events": events,
+                                               "operations": operations(tuple(partial), quote, provider=provider), "events": events,
                                                "completed_at_utc": utc()})
                     LOGGER.warning("Evaluación %s detenida (%s)", run_id, type(error).__name__)
                     if isinstance(error, AnalyticsError):
@@ -203,13 +214,32 @@ class EvaluationWorkspace:
                    for item in reports}
         policy = self.settings.evaluation
         signature = content_hash({"results": [item["content_sha256"] for item in reports],
-                                  "policy": policy.model_dump(mode="json"), "seed": self.settings.seed})
+                                  "policy": policy.model_dump(mode="json"), "seed": self.settings.seed, "schema_version": 2})
         summary = [{"run_id": item["run_id"], "family": item["family"], "phase2_run_id": item["phase2_run_id"],
-                    "metrics": item["metrics"]["overall"], "groups": item["groups"], "coverage": item["metrics"]["coverage"]}
+                    "metrics": item["metrics"]["overall"], "groups": item["groups"], "coverage": item["metrics"]["coverage"],
+                    "scoring_seconds": item.get("scoring_seconds"),
+                    "observed_provider_attempts": item["operations"].get("isolated_attempts")}
                    for item in reports]
-        result = {"schema_version": 1, "phase": 3, "source": reports[0]["source"], "target": target,
+        local_sets, cloud_sets = {}, {}
+        for item in reports:
+            seal = (item["seal_sha256"], item["manifest_version"])
+            family = item["family"]
+            if family in PROVIDER_FAMILIES:
+                cloud_sets.setdefault((seal, item["phase2_result_sha256"]), {})[family] = item["run_id"]
+            elif family in ("tfidf_logreg", "tfidf_svm"):
+                local_sets.setdefault((seal, item["phase2_result_sha256"]), {})[family] = item["run_id"]
+        four_model_sets = [
+            {"models": {**locals_, **arms}, "both_provider_attempts": len(
+                {row.key for row in entries[arms["langflow_groq"]][0] if row.attempt_outcome is not None} &
+                {row.key for row in entries[arms["langflow_gemini"]][0] if row.attempt_outcome is not None})}
+            for (seal, _), arms in cloud_sets.items()
+            for (local_seal, _), locals_ in local_sets.items()
+            if seal == local_seal and arms.keys() == PROVIDER_FAMILIES.keys() and len(locals_) == 2
+        ]
+        result = {"schema_version": 2, "phase": 3, "source": reports[0]["source"], "target": target,
                   "dataset_sha256": dataset, "policy": policy.model_dump(mode="json"), "seed": self.settings.seed,
-                  "models": summary, "comparisons": compare(entries, classes, target, policy, self.settings.seed)}
+                  "models": summary, "four_model_sets": four_model_sets,
+                  "comparisons": compare(entries, classes, target, policy, self.settings.seed)}
         return self.store.comparison(signature, result, authorize)
 
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 from typing import Any, Literal, get_args
+import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -30,6 +31,7 @@ PROVENANCE_NAMES = {
     "sin_etiqueta": "Sin etiqueta",
     "provisional": "Sugerencia provisional",
     "piloto_revisado": "Referencia humana del piloto",
+    "desarrollo_revisado": "Referencia independiente de Desarrollo y Validación",
     "revision_operativa": "Revisión humana operativa",
     "revision_analitica": "Anotación humana en el módulo",
     "prediccion": "Predicción operativa",
@@ -37,6 +39,7 @@ PROVENANCE_NAMES = {
     "fuente_externa": "Taxonomía original de la fuente",
     "simulacion": "Etiqueta simulada",
     "propuesta": "Propuesta sin confirmar",
+    "revision_asistida_ia": "Etiqueta asistida por IA",
 }
 
 
@@ -46,6 +49,13 @@ def content_hash(value: Any) -> str:
     return sha256(data.encode("utf-8")).hexdigest()
 
 
+def normalize_reference(target: LabelField, value: str | None) -> str | None:
+    """Normalize asset spelling without interpreting synonyms or changing SOC enums."""
+    if value is not None and target == "activo_afectado":
+        return " ".join(unicodedata.normalize("NFKC", value).casefold().split()) or None
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class Annotation:
     """The values and review evidence for one target or native variable."""
@@ -53,11 +63,13 @@ class Annotation:
     values: tuple[str, ...] = ()
     provenance: str = "sin_etiqueta"
     reviewers: int = 0
+    status: str | None = None
 
     @property
     def human_reference(self) -> bool:
         return bool(self.values and self.reviewers and self.provenance in (
             "piloto_revisado", "revision_operativa", "revision_analitica",
+            "desarrollo_revisado",
         ))
 
 
@@ -82,6 +94,9 @@ class DataRecord:
     predictions: dict[str, Annotation] = field(default_factory=dict)
     numbers: dict[str, float] = field(default_factory=dict)
     categories: dict[str, str] = field(default_factory=dict)
+    dates: dict[str, str] = field(default_factory=dict)
+    original_text_characters: int | None = None
+    text_changed_by_protection: bool | None = None
     issues: tuple[str, ...] = ()
     expects_text: bool = True
     pilot_exposure: bool = False
@@ -119,6 +134,7 @@ class DataSource:
     original_columns: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     records: tuple[DataRecord, ...] = ()
+    verified_snapshot: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +148,9 @@ class HoldoutState:
     reviewed_cases: int = 0
     type_review_verified: bool = False
     reviewed_type_counts: dict[str, int] = field(default_factory=dict)
+    review_schema_version: int = 1
+    reviewed_counts_by_target: dict[str, dict[str, int]] = field(default_factory=dict)
+    review_status_by_target: dict[str, dict[str, int]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
