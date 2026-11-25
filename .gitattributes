@@ -1,1 +1,3 @@
 integrations/dataset/vcdb-assisted-review.json text eol=lf
+integrations/dataset/vcdb-pilot.json text eol=lf
+output/articulo-soc/supplementary/synthetic-cases.csv text eol=crlf
