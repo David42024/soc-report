@@ -1,6 +1,6 @@
 """Downloadable reports generated from the same data used by the operator board."""
-from html import escape
 from io import BytesIO
+from pathlib import Path
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -32,11 +32,39 @@ def office_bytes(document: WordDocument | Workbook) -> bytes:
     return output.getvalue()
 
 
-def pdf_bytes(content: str) -> bytes:
-    """Render an HTML report with the SOC's WeasyPrint engine."""
-    from weasyprint import HTML
+FONTS = Path(__file__).resolve().parent / "fonts"
 
-    return HTML(string=content).write_pdf()
+
+def pdf_bytes(title: str, subtitle: str, headings: list[str], rows: list[list[str]]) -> bytes:
+    """Render a landscape A4 table with fpdf2 (pure Python: works on Windows, Docker and Vercel)."""
+    from fpdf import FPDF
+    from fpdf.fonts import FontFace
+
+    pdf = FPDF(orientation="landscape", format="A4", unit="mm")
+    pdf.set_margins(18, 18, 18)
+    pdf.set_auto_page_break(True, margin=18)
+    pdf.add_font("DejaVu", "", str(FONTS / "DejaVuSans.ttf"))
+    pdf.add_font("DejaVu", "B", str(FONTS / "DejaVuSans-Bold.ttf"))
+    pdf.set_title(title)
+    pdf.set_creator("SOC Report Router")
+    pdf.set_text_color(23, 44, 49)
+    pdf.add_page()
+    pdf.set_font("DejaVu", "B", 20)
+    pdf.multi_cell(0, 10, title, new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("DejaVu", "", 10)
+    pdf.multi_cell(0, 6, subtitle, new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+    pdf.set_draw_color(185, 201, 196)
+    heading_style = FontFace(family="DejaVu", emphasis="BOLD", fill_color=(230, 240, 236))
+    pdf.set_font("DejaVu", "", 9)
+    # The heading row repeats on every page; long values wrap inside their cell.
+    with pdf.table(headings_style=heading_style, line_height=5, padding=1.5, text_align="LEFT",
+                   first_row_as_headings=True, repeat_headings=1) as table:
+        for values in [headings, *rows]:
+            row = table.row()
+            for value in values:
+                row.cell(value)
+    return bytes(pdf.output())
 
 
 def display_value(key, value):
@@ -99,16 +127,8 @@ def export_report(reports, metrics, format_name, *, fields=None, title="Reportes
     if format_name == "pdf":
         pdf_columns = fields or [(key, label) for key, label in FIELDS if key in
                                   ("titulo", "tipo", "severidad", "responsable", "respondido_at", "resuelto_at")]
-        headings = "".join(f"<th>{escape(label)}</th>" for _, label in pdf_columns)
-        rows = "".join(
-            "<tr>" + "".join(f"<td>{escape(display_value(key, report.get(key)))}</td>" for key, _ in pdf_columns) + "</tr>"
-            for report in reports
-        )
-        content = """<!doctype html><html lang="es"><meta charset="utf-8">
-        <style>@page {size:A4 landscape; margin:18mm} body {font:10pt Arial,sans-serif; color:#172c31}
-        h1 {font-size:20pt} table {width:100%;border-collapse:collapse;table-layout:fixed}
-        td,th {border:1px solid #b9c9c4;padding:6pt;overflow-wrap:anywhere;text-align:left}
-        th {background:#e6f0ec} thead {display:table-header-group} tr {break-inside:avoid}</style>
-        """ + f"<h1>{escape(title)}</h1><p>Filas incluidas {len(reports)} · Horas de Perú (UTC−5)</p><table><thead><tr>{headings}</tr></thead><tbody>{rows}</tbody></table></html>"
-        return pdf_bytes(content), EXPORT_MIME["pdf"]
+        headings = [label for _, label in pdf_columns]
+        rows = [[display_value(key, report.get(key)) for key, _ in pdf_columns] for report in reports]
+        subtitle = f"Filas incluidas {len(reports)} · Horas de Perú (UTC−5)"
+        return pdf_bytes(title, subtitle, headings, rows), EXPORT_MIME["pdf"]
     raise HTTPException(404, "Formato no disponible.")

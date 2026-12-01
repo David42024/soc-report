@@ -25,7 +25,7 @@ Validación realizada el 17 de noviembre de 2026 con Python 3.12.9 (`.venv`), sc
 | `vcdb_original` | `tmp/datasets-real/vcdb-f6f98c0.zip` | `3882cbd28f587a6a0d39a68b68e8bbf64652e91530ce2a1e8d5be64cc7e8f385` |
 | `vcdb_pilot` | `integrations/dataset/vcdb-pilot.json` | `3abbaa8a01988e819e87a7cf7fce7add86154cd7a1f6bb2f4738be62e2662665` |
 | `vcdb_assisted_review` | `integrations/dataset/vcdb-assisted-review.json` | `14c2454d4a8f0400183b523b46a48333ec9b90c6efc4f1f92d8fe2175f968391` |
-| `eurepoc` | `tmp/datasets-real/eurepoc_global_dataset_1_3.csv` | `a88ae18a312d2877e70c37856c41e06096f93a13f1e9a306b4fae9eb1ad5c7ce` |
+| `eurepoc` | `data/eurepoc/eurepoc_global_dataset_1_3.csv` | `a88ae18a312d2877e70c37856c41e06096f93a13f1e9a306b4fae9eb1ad5c7ce` |
 | `article_simulation` | `output/articulo-soc/supplementary/synthetic-cases.csv` | `6d8c45c8c3bc801d1b2063d1909fdd3d0f073c14bb01bdadfb80bced0b3d71a0` |
 
 Huellas observadas, sin fijar: `vcdb-pilot-exclusions.json` `699920fb…51f8`, `holdout-review-queue.json` `6dc5a055…c2c3`, `preview.json` `bbedb1d2…9ea5`.

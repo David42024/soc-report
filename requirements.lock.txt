@@ -18,9 +18,11 @@ contourpy==1.4.0
 cryptography==49.0.0
 cssselect2==0.10.1
 cycler==0.12.1
+defusedxml==0.7.1
 et_xmlfile==2.0.0
 fastapi==0.162.0
 fonttools==4.68.0
+fpdf2==2.8.3
 h11==0.16.0
 httpcore==1.0.9
 httpx==0.28.1
