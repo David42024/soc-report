@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { canReadReports, request, type User } from "./api";
 import { translate } from "./i18n";
-import { Preferences } from "./Preferences";
+import { LanguagePicker, Preferences, ThemePicker } from "./Preferences";
 import { Avatar, Icon, Popover, type IconName } from "./ui";
 
 interface Props {
@@ -14,10 +14,11 @@ interface Props {
 
 export function WorkspaceHeader(props: Props) {
   const { title, icon, user, roleLabel, token, language, theme, signingOut, activeModule, noticeVersion } = props;
-  const [popup, setPopup] = useState<"user" | "theme" | null>(null);
+  const [popup, setPopup] = useState<"user" | "theme" | "language" | null>(null);
   const [unread, setUnread] = useState<number | null>(null);
   const userButton = useRef<HTMLButtonElement>(null);
   const themeButton = useRef<HTMLButtonElement>(null);
+  const languageButton = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setPopup(null), []);
   const s = (es: string, en: string) => language === "es" ? es : en;
   const requester = user.role === "solicitante";
@@ -52,7 +53,15 @@ export function WorkspaceHeader(props: Props) {
           title={translate(language, theme)} aria-haspopup="dialog" aria-controls="theme-popover" aria-expanded={popup === "theme"}
           onClick={() => setPopup(popup === "theme" ? null : "theme")}><Icon name={theme === "dark" ? "moon" : theme === "light" ? "sun" : "assets"} /></button>
         {popup === "theme" && <Popover id="theme-popover" label={translate(language, "theme")} anchor={themeButton} onClose={close}>
-          <Preferences language={language} theme={theme} onLanguage={props.onLanguage} onTheme={props.onTheme} />
+          <ThemePicker language={language} theme={theme} onTheme={value => { props.onTheme(value); close(); }} />
+        </Popover>}
+      </div>
+      <div className="popover-anchor quick-language">
+        <button ref={languageButton} type="button" className="ghost language-button" aria-label={s("Cambiar idioma", "Change language")}
+          title={translate(language, "language")} aria-haspopup="dialog" aria-controls="language-popover" aria-expanded={popup === "language"}
+          onClick={() => setPopup(popup === "language" ? null : "language")}>{language === "en" ? "EN" : "ES"}</button>
+        {popup === "language" && <Popover id="language-popover" label={translate(language, "language")} anchor={languageButton} onClose={close}>
+          <LanguagePicker language={language} onLanguage={value => { props.onLanguage(value); close(); }} />
         </Popover>}
       </div>
       <div className="popover-anchor">
