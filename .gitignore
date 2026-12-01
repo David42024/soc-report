@@ -42,3 +42,14 @@ jmeter.log
 /deploy/cloud.env
 /.vercel-build/
 /.vercel-link.tmp/
+
+# Configuración local de Claude Code y material de JMeter del equipo.
+/.claude/
+/jmeter/
+/jmete-manual/
+
+# Entregas, artículos y suplementos generados localmente (Word, PDF y ZIP).
+/output/G21*
+/output/pdf/G21*
+/output/pdf/informe-jmeter-*.pdf
+/output/articulo-soc/PlantillaArticulo.docx
