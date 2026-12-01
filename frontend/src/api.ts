@@ -26,7 +26,7 @@ export interface Triage {
   estimated_hours_saved: number | null; demo_comparisons: number;
 }
 export interface Audit {
-  id: string; user_id: string; role: string; action: string; module: string; ip: string;
+  id: string; user_id: string; username?: string | null; role: string; action: string; module: string; ip: string;
   occurred_at: string; phase: string; status_code: number | null; entity_id: string | null;
   request_id: string | null;
   outcome: string | null;

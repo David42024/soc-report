@@ -249,7 +249,16 @@ def install_platform_routes(app, db, security):
 
     @app.get("/api/audit", dependencies=[Depends(security.require("audit"))])
     def audit_log(filters: Annotated[AuditPage, Query()]):
-        return db.audit_records(filters.limit, str(filters.before) if filters.before else None, **filters.query())
+        records = db.audit_records(filters.limit, str(filters.before) if filters.before else None, **filters.query())
+        ids = sorted({record["user_id"] for record in records})
+        if ids:
+            # Show the account name next to its id; service and anonymous actors keep only the id.
+            with db.session() as execute:
+                names = {row["id"]: row["username"] for row in execute(
+                    "SELECT id,username FROM users WHERE id IN (" + ",".join(["%s"] * len(ids)) + ")", tuple(ids))}
+            for record in records:
+                record["username"] = names.get(record["user_id"])
+        return records
 
     @app.get("/api/audit/exportar/{format_name}", dependencies=[Depends(security.require("audit"))])
     def audit_export(format_name: Format, filters: Annotated[AuditFilters, Query()]):
