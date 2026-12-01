@@ -79,6 +79,12 @@ ui:
     - path: pages/09_Optuna.py
       title: Optimización Optuna
       title_en: Optuna optimization
+    - path: pages/10_Auditoria.py
+      title: Bitácora de auditoría
+      title_en: Audit log
+    - path: pages/11_Asistente.py
+      title: Asistente SOC
+      title_en: SOC assistant
 data:
   directory: phase1
   sealed_holdout_file: .venv/soc-runtime/dataset/holdout-reviewed.json

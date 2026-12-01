@@ -49,6 +49,9 @@ class Endpoints(Model):
     dashboard: str
     inference_metrics: str
     data_history: str = "/api/analitica/datos/historico"
+    audit: str = "/api/audit"
+    chat: str = "/api/chat"
+    chat_transcribe: str = "/api/chat/transcribir"
 
     @field_validator("*")
     @classmethod

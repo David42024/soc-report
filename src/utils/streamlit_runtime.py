@@ -138,7 +138,7 @@ def poll_task(runtime: Runtime, key: str, label: str) -> None:
 def clear_private_state() -> None:
     """Remove tokens, previews and pending references on logout or expiry."""
     for key in list(st.session_state):
-        if key.startswith(("auth_", "identity_", "preview_", "record_", "records_", "catalog_", "data_", "exp_", "eval_", "xai_", "informe_", "inf_", "opt_")):
+        if key.startswith(("auth_", "identity_", "preview_", "record_", "records_", "catalog_", "data_", "exp_", "eval_", "xai_", "informe_", "inf_", "opt_", "audit_")):
             st.session_state.pop(key, None)
 
 

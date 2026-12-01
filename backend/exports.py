@@ -35,7 +35,7 @@ def office_bytes(document: WordDocument | Workbook) -> bytes:
 FONTS = Path(__file__).resolve().parent / "fonts"
 
 
-def pdf_bytes(title: str, subtitle: str, headings: list[str], rows: list[list[str]]) -> bytes:
+def table_pdf_bytes(title: str, subtitle: str, headings: list[str], rows: list[list[str]]) -> bytes:
     """Render a landscape A4 table with fpdf2 (pure Python: works on Windows, Docker and Vercel)."""
     from fpdf import FPDF
     from fpdf.fonts import FontFace
@@ -65,6 +65,13 @@ def pdf_bytes(title: str, subtitle: str, headings: list[str], rows: list[list[st
             for value in values:
                 row.cell(value)
     return bytes(pdf.output())
+
+
+def pdf_bytes(content: str) -> bytes:
+    """Render a full HTML report with WeasyPrint (scientific reports; needs Pango, so not available on Vercel)."""
+    from weasyprint import HTML
+
+    return HTML(string=content).write_pdf()
 
 
 def display_value(key, value):
@@ -130,5 +137,5 @@ def export_report(reports, metrics, format_name, *, fields=None, title="Reportes
         headings = [label for _, label in pdf_columns]
         rows = [[display_value(key, report.get(key)) for key, _ in pdf_columns] for report in reports]
         subtitle = f"Filas incluidas {len(reports)} · Horas de Perú (UTC−5)"
-        return pdf_bytes(title, subtitle, headings, rows), EXPORT_MIME["pdf"]
+        return table_pdf_bytes(title, subtitle, headings, rows), EXPORT_MIME["pdf"]
     raise HTTPException(404, "Formato no disponible.")

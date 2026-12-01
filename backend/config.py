@@ -37,6 +37,7 @@ class Settings(BaseModel):
     gemini_api_key: SecretStr = SecretStr("")
     chat_groq_model: str = "openai/gpt-oss-20b"
     chat_gemini_model: str = "gemini-3-flash-preview"
+    chat_stt_model: str = "whisper-large-v3-turbo"
     chat_timeout_seconds: float = Field(default=25, gt=0, le=60)
     chat_limit: int = Field(default=20, ge=1)
     cors_origins: str = ""

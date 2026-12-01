@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from backend.chat import ChatInput, ChatReply, answer
+from backend.chat import ChatInput, ChatReply, answer, transcribe
 from backend.config import Settings
 from backend.main import create_app
 
@@ -103,3 +103,68 @@ class ChatApiTests(unittest.TestCase):
                     self.assertEqual(client.post("/api/chat", json=body).status_code, 429)
                 self.assertEqual(complete.await_count, 2)
                 self.assertNotIn("private-chat-text", json.dumps(app.state.db.audit_records(), default=str))
+
+
+WAV = b"RIFF" + bytes(4) + b"WAVE" + bytes(36)
+
+
+class TranscriptionTests(unittest.IsolatedAsyncioTestCase):
+    async def run_transcribe(self, response, language="es", settings=None):
+        seen = {}
+        def handle(request):
+            seen["url"] = str(request.url)
+            seen["auth"] = request.headers["Authorization"]
+            seen["body"] = request.content
+            return response
+        client_type = httpx.AsyncClient
+        with patch("backend.chat.httpx.AsyncClient", side_effect=lambda **kw: client_type(transport=httpx.MockTransport(handle), **kw)):
+            result = await transcribe(WAV, language, settings or Settings(groq_api_key="groq-test-secret"))
+        return result, seen
+
+    async def test_sends_wav_to_groq_whisper_and_returns_clean_text(self):
+        result, seen = await self.run_transcribe(httpx.Response(200, json={"text": "  ¿Cómo   envío un reporte? "}))
+        self.assertEqual(result.text, "¿Cómo envío un reporte?")
+        self.assertEqual(seen["url"], "https://api.groq.com/openai/v1/audio/transcriptions")
+        self.assertEqual(seen["auth"], "Bearer groq-test-secret")
+        self.assertIn(b"whisper-large-v3-turbo", seen["body"])
+        self.assertIn(b'name="language"', seen["body"])
+
+    async def test_provider_failure_is_sanitized_and_empty_speech_is_rejected(self):
+        with self.assertRaises(HTTPException) as failure:
+            await self.run_transcribe(httpx.Response(500, text="groq-test-secret"))
+        self.assertEqual(failure.exception.status_code, 503)
+        self.assertNotIn("secret", failure.exception.detail)
+        with self.assertRaises(HTTPException) as silent:
+            await self.run_transcribe(httpx.Response(200, json={"text": "   "}), "en")
+        self.assertEqual(silent.exception.status_code, 422)
+
+    async def test_missing_key_reports_unavailable(self):
+        with self.assertRaises(HTTPException) as error:
+            await transcribe(WAV, "en", Settings())
+        self.assertEqual(error.exception.status_code, 503)
+
+
+class TranscriptionApiTests(unittest.TestCase):
+    def test_route_validates_audio_and_is_rate_limited(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_app(Settings(sqlite_path=Path(directory) / "stt.sqlite3", chat_limit=3))
+            with TestClient(app) as client, patch("backend.chat.transcribe", new_callable=AsyncMock) as stt:
+                from backend.chat import Transcript
+                stt.return_value = Transcript(text="hola")
+                post = lambda body, **kw: client.post("/api/chat/transcribir?language=es", content=body,
+                                                      headers={"Content-Type": "audio/wav"}, **kw)
+                with patch("backend.security.time.time", return_value=1800000000):
+                    self.assertEqual(post(b"not audio").status_code, 415)
+                    self.assertEqual(post(b"RIFF" + b"x" * 5000).status_code, 415)
+                    ok = post(WAV)
+                    self.assertEqual((ok.status_code, ok.json()["text"]), (200, "hola"))
+                    self.assertEqual(post(WAV).status_code, 429)
+                self.assertEqual(stt.await_count, 1)
+
+    def test_route_rejects_oversized_audio(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = create_app(Settings(sqlite_path=Path(directory) / "stt2.sqlite3"))
+            with TestClient(app) as client:
+                big = WAV + bytes(2_600_000)
+                result = client.post("/api/chat/transcribir", content=big, headers={"Content-Type": "audio/wav"})
+                self.assertEqual(result.status_code, 413)
