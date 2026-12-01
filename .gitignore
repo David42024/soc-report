@@ -40,3 +40,5 @@ jmeter.log
 *.pkl
 *.parquet
 /deploy/cloud.env
+/.vercel-build/
+/.vercel-link.tmp/
