@@ -1,0 +1,41 @@
+# Render Blueprint (free plan): FastAPI + React in one web service.
+# PostgreSQL lives in Neon or Supabase (free and without expiry); paste its URL in DATABASE_URL.
+# Render: New → Blueprint → select this repository. Values marked sync: false are requested once.
+services:
+  - type: web
+    name: soc-report-router
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SOC_ADMIN_USERNAME
+        value: administrador
+      - key: SOC_ADMIN_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OPERATOR_TOKEN
+        generateValue: true
+      - key: TOTP_ENCRYPTION_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CLASSIFIER_MODE
+        value: demo
+      - key: ROUTER_MODE
+        value: local
+      - key: LEGACY_OPERATOR_ENABLED
+        value: "false"
+      - key: REDIS_URL
+        value: ""
+      - key: SOC_SEED_DEMO_HISTORY
+        value: "true"
+      # Only when the React build is also published on Vercel/Netlify, e.g. https://soc-report.vercel.app
+      - key: CORS_ORIGINS
+        sync: false

@@ -58,6 +58,35 @@ def bootstrap():
     print(f"Usuarios preparados. Credenciales locales en .venv/soc-runtime/{target.name}")
 
 
+def bootstrap_cloud():
+    """Idempotent start-up for hosted deployments: schema plus one administrator from the environment.
+
+    Nothing is written to .env and no password is printed; the administrator creates the other
+    accounts from the Users view.
+    """
+    settings = Settings.from_env()
+    if not settings.database_url:
+        raise SystemExit("Configura DATABASE_URL con la base PostgreSQL gestionada (Neon, Supabase, Render).")
+    username = os.environ.get("SOC_ADMIN_USERNAME", "administrador").strip()
+    password = os.environ.get("SOC_ADMIN_PASSWORD", "")
+    db = Database(settings)
+    db.initialize()
+    actor = identity.set({"id": "bootstrap-cloud", "role": "sistema", "ip": "127.0.0.1"})
+    try:
+        with db.session(write=True) as execute:
+            if execute("SELECT id FROM users WHERE role='administrador'").fetchone():
+                print("Esquema verificado. Ya existe un administrador.")
+                return
+            if len(password) < 12:
+                raise SystemExit("Define SOC_ADMIN_PASSWORD (mínimo 12 caracteres) para crear el primer administrador.")
+            execute("INSERT INTO users (id,username,password_hash,role,creado_at) VALUES (%s,%s,%s,%s,%s)",
+                    (str(uuid4()), username, hash_password(password), "administrador", utc_now()))
+        print(f"Esquema creado y administrador '{username}' registrado.")
+    finally:
+        identity.reset(actor)
+        db.engine.dispose()
+
+
 @contextmanager
 def seed_lock():
     RUNTIME.mkdir(parents=True, exist_ok=True)
@@ -216,7 +245,7 @@ def seed_history():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["bootstrap", "seed", "seed-history"])
+    parser.add_argument("command", choices=["bootstrap", "bootstrap-cloud", "seed", "seed-history"])
     parser.add_argument("--count", type=int, choices=range(1, 31), default=len(CASES),
                         help="Número de casos. La muestra tiene seis casos distintos.")
     parser.add_argument("--reset", action="store_true",
@@ -224,6 +253,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.command == "bootstrap":
         bootstrap()
+    elif args.command == "bootstrap-cloud":
+        bootstrap_cloud()
     elif args.command == "seed-history":
         seed_history()
     else:

@@ -84,6 +84,10 @@ class ApiSettings(Model):
 class PageSettings(Model):
     path: str
     title: str
+    title_en: str | None = None
+
+    def label(self, language: str) -> str:
+        return self.title_en if language == "en" and self.title_en else self.title
 
 
 class UiSettings(Model):

@@ -51,24 +51,34 @@ ui:
   pages:
     - path: pages/00_Inicio.py
       title: Inicio
+      title_en: Home
     - path: pages/01_Fuentes.py
       title: Fuentes existentes
+      title_en: Existing sources
     - path: pages/02_Registros.py
       title: Registros de validación
+      title_en: Validation records
     - path: pages/03_Datos.py
       title: Datos del SOC
+      title_en: SOC data
     - path: pages/04_Experimentacion.py
       title: Experimentación
+      title_en: Experimentation
     - path: pages/05_Evaluacion.py
       title: Evaluación estadística
+      title_en: Statistical evaluation
     - path: pages/06_Explicabilidad.py
       title: Explicabilidad textual
+      title_en: Text explainability
     - path: pages/07_Informes.py
       title: Reportes científicos y operacionales
+      title_en: Scientific and operational reports
     - path: pages/08_Inferencia.py
       title: Inferencia individual
+      title_en: Single inference
     - path: pages/09_Optuna.py
       title: Optimización Optuna
+      title_en: Optuna optimization
 data:
   directory: phase1
   sealed_holdout_file: .venv/soc-runtime/dataset/holdout-reviewed.json

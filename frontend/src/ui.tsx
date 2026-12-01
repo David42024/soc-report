@@ -31,6 +31,10 @@ const paths = {
   minimize: "M5 12h14",
   send: "m3 3 18 9-18 9 4-9-4-9Zm4 9h14",
   chat: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2ZM7 9h10m-10 4h7",
+  mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Zm7 10a7 7 0 0 1-14 0m7 7v3m-4 0h8",
+  speaker: "M11 5 6 9H2v6h4l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13",
+  speakerOff: "M11 5 6 9H2v6h4l5 4V5Zm11 4-6 6m0-6 6 6",
+  stop: "M6 6h12v12H6z",
 } as const;
 
 export type IconName = keyof typeof paths;

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BarChart, Bar, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
-import { ApiError, canReadReports, downloadFile, request, roles, reportState, readPreference, type Report, type User, type Role, type Metrics, type Triage, type Audit, type Event } from "./api";
+import { ApiError, apiUrl, canReadReports, downloadFile, request, roles, reportState, readPreference, type Report, type User, type Role, type Metrics, type Triage, type Audit, type Event } from "./api";
 import { translate, teamNames } from "./i18n";
 import "./styles.css";
 import { ChatWidget } from "./ChatWidget";
@@ -198,7 +198,7 @@ export function App() {
   async function download(format: string) {
     setBusy(true); setError("");
     try {
-      const response = await fetch(`/api/exportar/${format}`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(apiUrl(`/api/exportar/${format}`), { headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) throw new Error((await response.json()).detail || `HTTP ${response.status}`);
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");

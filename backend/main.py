@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, Re
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.exc import SQLAlchemyError
@@ -359,6 +360,13 @@ def create_app(settings=None):
         db.notify(report, "n8n")
         return {"report_id": report["id"], "notificado": True}
 
+    origins = settings.allowed_origins()
+    if origins:
+        # Only needed when the React build is hosted on another domain (Vercel, Netlify...).
+        # Authentication travels in the Authorization header, so cookies are not shared.
+        app.add_middleware(CORSMiddleware, allow_origins=list(origins), allow_credentials=False,
+                           allow_methods=["*"], allow_headers=["Authorization", "Content-Type"],
+                           expose_headers=["Content-Disposition"], max_age=600)
     return app
 
 

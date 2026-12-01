@@ -39,3 +39,4 @@ jmeter.log
 *.joblib
 *.pkl
 *.parquet
+/deploy/cloud.env

@@ -2,6 +2,16 @@
 
 Plataforma local de clasificación y enrutamiento de reportes. El formulario React envía los datos a FastAPI. Langflow clasifica con Groq y respaldo de Gemini. FastAPI valida y guarda en PostgreSQL antes de invocar n8n. El workflow asigna el equipo y los plazos, y registra el aviso interno.
 
+## Despliegue público
+
+La aplicación React + FastAPI se publica en Render, PostgreSQL en Neon y el motor Streamlit en Streamlit Community Cloud. Para ello se usan `Dockerfile`, `render.yaml`, `packages.txt` y `.streamlit/secrets.toml.example`. Los pasos y las variables están en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+
+| Servicio | URL |
+|---|---|
+| Sistema SOC (React + API) | _pendiente: URL de Render_ |
+| Motor analítico Streamlit | _pendiente: URL de Streamlit Cloud_ |
+| Código y datos | https://github.com/David42024/soc-report |
+
 ## Entorno analítico Streamlit fase 0
 
 La interfaz analítica reutiliza FastAPI, sus cuentas y permisos, y las fuentes originales registradas. Incluye Inicio, Fuentes existentes y Registros de validación. La arquitectura, fuentes, límites y comprobaciones están en [docs/FASE_0.md](docs/FASE_0.md).
