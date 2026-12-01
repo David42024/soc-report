@@ -60,6 +60,15 @@ class ChatReply(BaseModel):
     provider: Literal["Groq", "Gemini"]
 
 
+class Transcript(BaseModel):
+    text: str
+    provider: Literal["Groq"] = "Groq"
+
+
+# A 16 kHz mono WAV of about 60 s is ~2 MB; Vercel rejects bodies above 4.5 MB anyway.
+AUDIO_MAX_BYTES = 2_500_000
+
+
 def response_text(value):
     if not isinstance(value, str) or not value.strip() or len(value) > 6000:
         raise ValueError("Respuesta inválida del proveedor.")
@@ -129,9 +138,48 @@ async def answer(payload, settings):
     raise HTTPException(503, detail)
 
 
+async def transcribe(audio: bytes, language: str, settings) -> Transcript:
+    """Speech to text through Groq Whisper; the transcript then follows the normal privacy-protected chat path."""
+    es = language == "es"
+    if not settings.groq_api_key.get_secret_value():
+        raise HTTPException(503, "La transcripción de voz no está disponible." if es else "Voice transcription is unavailable.")
+    timeout = httpx.Timeout(settings.chat_timeout_seconds, connect=5)
+    try:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+            response = await client.post("https://api.groq.com/openai/v1/audio/transcriptions",
+                headers={"Authorization": "Bearer " + settings.groq_api_key.get_secret_value()},
+                data={"model": settings.chat_stt_model, "language": language, "response_format": "json", "temperature": "0"},
+                files={"file": ("voz.wav", audio, "audio/wav")})
+        response.raise_for_status()
+        text = response.json()["text"]
+        if not isinstance(text, str):
+            raise ValueError
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        raise HTTPException(503, "No se pudo transcribir el audio. Inténtalo de nuevo o escribe tu pregunta." if es
+                            else "The audio could not be transcribed. Try again or type your question.") from None
+    text = " ".join(text.split())[:1500]
+    if not text:
+        raise HTTPException(422, "No se detectó voz en el audio." if es else "No speech was detected in the audio.")
+    return Transcript(text=text)
+
+
 def install_chat_route(app, security, settings):
     @app.post("/api/chat", response_model=ChatReply)
     async def chat(payload: ChatInput, request: Request):
         from starlette.concurrency import run_in_threadpool
         await run_in_threadpool(security.rate_limit, "chat", request.client.host, settings.chat_limit)
         return await answer(payload, settings)
+
+    @app.post("/api/chat/transcribir", response_model=Transcript)
+    async def chat_transcribe(request: Request, language: Literal["es", "en"] = "es"):
+        from starlette.concurrency import run_in_threadpool
+        await run_in_threadpool(security.rate_limit, "chat", request.client.host, settings.chat_limit)
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > AUDIO_MAX_BYTES:
+            raise HTTPException(413, "El audio es demasiado largo.")
+        audio = await request.body()
+        if len(audio) > AUDIO_MAX_BYTES:
+            raise HTTPException(413, "El audio es demasiado largo.")
+        if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+            raise HTTPException(415, "El audio debe ser un archivo WAV.")
+        return await transcribe(audio, language, settings)

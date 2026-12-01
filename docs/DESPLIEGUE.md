@@ -98,13 +98,21 @@ Streamlit instala `requirements.txt` y los paquetes del sistema de `packages.txt
 2. Crea la variable `VITE_API_URL` con la URL de Render.
 3. En Render, define `CORS_ORIGINS` con la URL de Vercel, por ejemplo `https://soc-report.vercel.app`.
 
+## Asistente con voz y bitácora en Streamlit
+
+El motor Streamlit incluye dos páginas que usan la API desplegada (`SOC_API_URL`):
+
+- **Bitácora de auditoría** (`pages/10_Auditoria.py`): lee `GET /api/audit`. Solo para los roles `administrador` y `auditor`. Permite filtrar por usuario, rol, módulo, acción, resultado y fechas, cargar registros anteriores y descargar un CSV.
+- **Asistente SOC** (`pages/11_Asistente.py`): chat por escritura o por voz. El micrófono (`st.audio_input`) envía un WAV a `POST /api/chat/transcribir`, que lo transcribe con Groq Whisper (`CHAT_STT_MODEL`, por defecto `whisper-large-v3-turbo`). La respuesta se lee en voz alta con la síntesis del navegador, con un botón *Escuchar* y la opción *Leer las respuestas en voz alta*.
+- **Tema claro / oscuro:** menú ⋮ de Streamlit → *Light*, *Dark* o *System*.
+
 ## Funciones de la práctica y dónde verlas
 
 | Requisito | Dónde se ve |
 |---|---|
 | Fondo claro / oscuro | React: **Preferencias** (claro, oscuro o según el sistema). Streamlit: menú ⋮ → *Settings* → *Theme* |
 | Bilingüe ES / EN | React: selector de idioma. Streamlit: control **Idioma · Language** del panel lateral |
-| Chatbot por voz y escritura | Burbuja del Asistente SOC: micrófono para dictar, altavoz para escuchar las respuestas. Funciona en Chrome y Edge; en Firefox solo por escrito |
-| Bitácora de auditoría | Rol `auditor` o `administrador` → **Auditoría**. También se exporta |
+| Chatbot por voz y escritura | React: burbuja del Asistente SOC (micrófono y altavoz; Chrome y Edge). Streamlit: página **Asistente SOC** (graba audio, transcribe con Groq y lee la respuesta) |
+| Bitácora de auditoría | Rol `auditor` o `administrador` → **Auditoría** (React) o **Bitácora de auditoría** (Streamlit). Se exporta a PDF, Word, Excel o CSV |
 | React + FastAPI + PostgreSQL | `frontend/`, `backend/`, Neon |
 | Streamlit desplegado | URL de Streamlit Community Cloud |

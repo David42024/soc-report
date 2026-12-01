@@ -50,7 +50,8 @@ class SocApi:
 
     def _request(self, method: str, endpoint: str, *, token: SecretStr | None = None,
                  payload: dict | None = None, params: dict | None = None,
-                 request_headers: dict | None = None, request_timeout: float | None = None) -> Any:
+                 request_headers: dict | None = None, request_timeout: float | None = None,
+                 content: bytes | None = None) -> Any:
         headers = {"Accept": "application/json"}
         headers.update(request_headers or {})
         if token is not None:
@@ -61,7 +62,7 @@ class SocApi:
         try:
             with httpx.Client(base_url=self.settings.base_url, timeout=timeout, trust_env=False,
                               follow_redirects=False, transport=self._transport) as client:
-                with client.stream(method, endpoint, headers=headers, json=payload, params=params) as response:
+                with client.stream(method, endpoint, headers=headers, json=payload, params=params, content=content) as response:
                     if response.status_code >= 300:
                         messages = {
                             401: "Sesión inválida o credenciales incorrectas. Inicia sesión nuevamente.",
@@ -128,6 +129,33 @@ class SocApi:
         if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
             raise ServiceError("La lista de reportes no cumple el contrato SOC.")
         return value
+
+    def audit(self, token: SecretStr, filters: dict | None = None, *, limit: int = 100, before: str | None = None) -> list[dict]:
+        """Read the immutable audit log through the existing RBAC-protected endpoint (admin and auditor)."""
+        params = {key: value for key, value in (filters or {}).items() if value not in (None, "")}
+        params["limit"] = limit
+        if before:
+            params["before"] = before
+        value = self._request("GET", self.settings.endpoints.audit, token=token, params=params)
+        if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
+            raise ServiceError("La bitácora de auditoría no cumple el contrato SOC.")
+        return value
+
+    def chat(self, language: str, messages: list[dict]) -> dict:
+        """Ask the SOC assistant (Groq with Gemini fallback); the backend applies privacy protection."""
+        value = self._request("POST", self.settings.endpoints.chat,
+                              payload={"language": language, "messages": messages}, request_timeout=45)
+        if not isinstance(value, dict) or not isinstance(value.get("reply"), str):
+            raise ServiceError("La respuesta del asistente no cumple el contrato SOC.")
+        return value
+
+    def transcribe(self, audio: bytes, language: str) -> str:
+        """Convert a short WAV recording to text with the backend's speech-to-text endpoint."""
+        value = self._request("POST", self.settings.endpoints.chat_transcribe, params={"language": language},
+                              content=audio, request_headers={"Content-Type": "audio/wav"}, request_timeout=45)
+        if not isinstance(value, dict) or not isinstance(value.get("text"), str):
+            raise ServiceError("La transcripción no cumple el contrato SOC.")
+        return value["text"]
 
     def dashboard(self, token: SecretStr, start: date | None, end: date | None) -> dict:
         """Read the operational aggregate API for an inclusive Lima reception range."""
