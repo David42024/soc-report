@@ -85,7 +85,7 @@ Las rutas están en `config/analytics.yaml`; `SOC_API_URL` permite indicar el ba
 | Piloto VCDB | JSON en `integrations/dataset/vcdb-pilot.json` | `cases`, fuente, grupo, texto, tipo y revisores; los campos opcionales de severidad y activo no están etiquetados en el piloto original |
 | Cola reservada | JSON en `.venv/soc-runtime/dataset/holdout-review-queue.json` | Candidatos con identificadores y fuentes; no es un test congelado |
 | Preparación reservada | JSON en `.venv/soc-runtime/dataset/holdout-preparation.json` | Disposición, grupo, redacción y revisión pendientes de completar |
-| EuRepoC | CSV en `tmp/datasets-real/eurepoc_global_dataset_1_3.csv` | 3.414 registros y 85 columnas; taxonomía propia `incident_type`; requiere validación de correspondencias SOC |
+| EuRepoC | CSV en `data/eurepoc/eurepoc_global_dataset_1_3.csv` | 3.414 registros y 85 columnas; taxonomía propia `incident_type`; requiere validación de correspondencias SOC |
 | Simulación del artículo | CSV en `output/articulo-soc/supplementary/synthetic-cases.csv` | `type_truth`, `severity_index` y supuestos explícitos; se identifica como sintética |
 | Reportes operativos | JSON mediante FastAPI y PostgreSQL | Predicciones `tipo`, `severidad`, `activo_afectado`, confianza y origen; incluyen DEMO |
 

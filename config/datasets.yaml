@@ -64,7 +64,7 @@ datasets:
   - id: eurepoc
     name: EuRepoC 1.3.2
     kind: csv
-    path: tmp/datasets-real/eurepoc_global_dataset_1_3.csv
+    path: data/eurepoc/eurepoc_global_dataset_1_3.csv
     sha256: a88ae18a312d2877e70c37856c41e06096f93a13f1e9a306b4fae9eb1ad5c7ce
     revision: "1.3.2"
     provenance: Publicación oficial de EuRepoC registrada con el DOI 10.5281/zenodo.14965395 y SHA-256 fijado.

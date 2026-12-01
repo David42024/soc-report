@@ -3,3 +3,4 @@ integrations/dataset/vcdb-pilot.json text eol=lf
 output/articulo-soc/supplementary/synthetic-cases.csv text eol=crlf
 *.sh text eol=lf
 Dockerfile text eol=lf
+data/eurepoc/*.csv -text

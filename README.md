@@ -10,7 +10,7 @@ La aplicación React + FastAPI está publicada en Vercel (función Python) con P
 |---|---|
 | Sistema SOC (React + API) | https://soc-report-router.vercel.app |
 | Motor analítico Streamlit | _pendiente: URL de Streamlit Cloud_ |
-| Código y datos | https://github.com/David42024/soc-report |
+| Código y datos | https://github.com/David42024/soc-report · catálogo de datos en [data/README.md](data/README.md) |
 
 ## Entorno analítico Streamlit fase 0
 

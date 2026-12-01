@@ -55,7 +55,7 @@ Administrador, Analista y Gestor pueden consultar. Administrador y Analista pued
 | Piloto VCDB | `integrations/dataset/vcdb-pilot.json`, JSON | 8 | Referencia humana de tipo para los ocho. El piloto carece de referencia de severidad y activo |
 | Cola reservada | `.venv/soc-runtime/dataset/holdout-review-queue.json`, JSON | 160 | Selección de candidatos |
 | Preparación reservada | `.venv/soc-runtime/dataset/holdout-preparation.json`, JSON | 160 | Decisión de inclusión, grupo y redacción |
-| EuRepoC | `tmp/datasets-real/eurepoc_global_dataset_1_3.csv`, CSV 1.3.2 | 3.414 | Tipos originales, intensidad y recuentos. Se conservan los 85 encabezados, incluidos los nombres repetidos |
+| EuRepoC | `data/eurepoc/eurepoc_global_dataset_1_3.csv`, CSV 1.3.2 | 3.414 | Tipos originales, intensidad y recuentos. Se conservan los 85 encabezados, incluidos los nombres repetidos |
 | PostgreSQL 16.15 operacional | `GET /api/reportes` y `GET /api/reportes/{report_id}/colaboracion` mediante FastAPI | 7 en la consulta verificada | 1 real, 6 DEMO y 0 revisiones operativas. El hash corresponde al corte de la API |
 | Simulación académica | `output/articulo-soc/supplementary/synthetic-cases.csv`, CSV existente, semilla 20261103 | 2.400 | Clase y severidad indexadas, confianza y tiempos asumidos |
 
