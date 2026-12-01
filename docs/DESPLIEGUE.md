@@ -45,7 +45,7 @@ $env:DATABASE_URL="postgresql://...neon.tech/neondb?sslmode=require"; $env:SOC_A
 
 Variables del proyecto en Vercel (`vercel env add NOMBRE production`): `DATABASE_URL`, `JWT_SECRET`, `OPERATOR_TOKEN`, `CLASSIFIER_MODE=demo`, `ROUTER_MODE=local`, `LEGACY_OPERATOR_ENABLED=false` y, para el chatbot, `GROQ_API_KEY` y `GEMINI_API_KEY`.
 
-Cada nueva versión:
+El `vercel.json` de la raíz desactiva los despliegues automáticos desde GitHub: la raíz del repositorio incluye Streamlit y las dependencias de entrenamiento, que no caben en una función de Vercel. Cada versión se publica desde `.vercel-build` con la CLI:
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.build_vercel
