@@ -29,6 +29,9 @@ body { margin: 0; }
 .preferences.is-compact { display: flex; gap: var(--space-4); }
 .preferences.is-compact legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .preferences.is-compact .segmented label > span { padding-inline: .35rem; min-width: 1.7rem; }
+.preference-divider { margin: 0; border: 0; border-top: 1px solid var(--border); }
+.header-actions .language-button { font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; }
+.quick-theme .popover, .quick-language .popover { width: min(19rem, calc(100vw - 2rem)); }
 .preference-group legend { color: var(--muted); margin-bottom: var(--space-1); font-size: var(--text-xs); font-weight: 500; }
 .segmented { display: flex; gap: .125rem; padding: .125rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--subtle); }
 .segmented label { display: flex; flex: 1; position: relative; margin: 0; font-weight: 500; }
@@ -120,7 +123,7 @@ strong, b { font-weight: 600; }
   .sidebar-header { display: none; }
   .page-bar { padding-inline: .75rem; }
   .mobile-menu { display: grid; place-items: center; flex: none; }
-  .header-actions .quick-theme, .header-actions .notification-button { display: none; }
+  .header-actions .quick-theme, .header-actions .quick-language, .header-actions .notification-button { display: none; }
   .page-title { flex: 1; }
   .page-title > .ui-icon { display: none; }
   .sidebar-menu { position: static; width: 100%; max-height: none; }
