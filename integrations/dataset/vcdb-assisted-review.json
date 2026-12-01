@@ -1,0 +1,1090 @@
+{
+  "schema_version": 1,
+  "source": "VCDB",
+  "revision": "f6f98c00f66ab35f5b49977a5852ce94a5bb31d1",
+  "provenance": "revision_asistida_ia",
+  "packet_sha256": "633c07caba9c636d33c26076727da64bdffd20948c337a882efe7135a13f4ddc",
+  "decision_file_sha256": "1bdd52dc0c104b7aa503c945ecac78c38dc2582dd73bd0f9dcf4be86fb80c81c",
+  "cases": [
+    {
+      "source_id": "e08cec06-ecf3-4491-9c43-b9aedc37600f",
+      "case": "D01",
+      "stage": "desarrollo",
+      "source_key_sha256": "4fbeb27ae3e98609719598fcb3c726dfa034095337684278fa8478bd350c913a",
+      "text": "CivicSmart was breached and ransomed by REvil/Sodinokibi",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "was breached and ransomed",
+          "note": "El incidente se describe como un compromiso con exigencia de rescate."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "was breached and ransomed",
+          "note": "El compromiso declarado es material, con alcance operativo indeterminado."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El resumen identifica a la organización, sin indicar un activo concreto."
+        }
+      }
+    },
+    {
+      "source_id": "d621925b-8c5c-452d-a2f4-8dddba41a3e5",
+      "case": "D02",
+      "stage": "desarrollo",
+      "source_key_sha256": "d12bd5073342d980f373e584383596eb4a2dafe04282db8057d8a727f218e74d",
+      "text": "\"bogus boss\" or \"CEO fraud\" cost FACC 47 M Euros",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "fraude",
+          "quote": "CEO fraud",
+          "note": "La suplantación ejecutiva se reporta como fraude financiero."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "cost FACC 47 M Euros",
+          "note": "La pérdida económica informada respalda un impacto material."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El texto cuantifica la pérdida sin identificar la cuenta o instrumento afectado."
+        }
+      }
+    },
+    {
+      "source_id": "71654763-c66e-40a3-bae3-3c7c756adcf3",
+      "case": "D03",
+      "stage": "desarrollo",
+      "source_key_sha256": "e2ea47797934cc243ce64e26a3825fa2511f7893ef6ca2dae98ce6aec072bf25",
+      "text": "[SOC_PERSONA_1], the former [SOC_PERSONA_2] employee, who reportedly caused the Government to lose in excess of $1 billion in tax revenues, will again appear in the [SOC_PERSONA_3] today.  Allegations are that, between October and December 2013, Moore gained access to the main taxing system for the Government from his home then manipulated the taxpayers revenue, causing the State to lose in excess of $1 billion.  Moore, 37, was employed at the [SOC_PERSONA_4] branch of the [SOC_PERSONA_2] (TAJ) as a computer technician when he reportedly committed the act.  Moore was arrested at his Portmore, [SOC_PERSONA_5] home during a pre-dawn operation by the [SOC_PERSONA_6] (RPD) and the [SOC_PERSONA_7] and Anti-[SOC_PERSONA_8] (MOCA) on June 20.  Several documents and computers with the names of individuals and companies were reportedly seized and Moore was subsequently charged with seven counts of unauthorised access to computer programme.  He was hit with three additional counts of unauthorised access to computer data and unauthorised interception of computer/ service following an appearance in court earlier this month.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "acceso_no_autorizado",
+          "quote": "counts of unauthorised access",
+          "note": "El acceso no autorizado se describe en el contexto de cargos y alegaciones."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "manipulated the taxpayers revenue",
+          "note": "La manipulación de ingresos se reporta como probable y de impacto material."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "main taxing system",
+          "quote": "main taxing system",
+          "note": "El sistema tributario está vinculado directamente al acceso descrito."
+        }
+      }
+    },
+    {
+      "source_id": "8bbf6429-fbe2-4e2a-91ff-d4b0d542e21d",
+      "case": "D04",
+      "stage": "desarrollo",
+      "source_key_sha256": "b299e420ca7459361f3993bb7113d9cc60d977e9b5085d4943b61fea9344fcb2",
+      "text": "The lead defendant in a fraud case involving [SOC_PERSONA_1] employees who stole customer account data that was used to impersonate victims and steal money from their accounts is due to be sentenced in July after pleading guilty to federal charges.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "fuga_datos",
+          "quote": "stole customer account data",
+          "note": "La sustracción de datos se vincula con el fraude posterior."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "critica",
+          "quote": "stole customer account data",
+          "note": "El reporte afirma la sustracción de datos y el uso posterior para robar fondos."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "customer account data",
+          "quote": "customer account data",
+          "note": "Los datos de cuenta son el objeto explícito de la sustracción."
+        }
+      }
+    },
+    {
+      "source_id": "1808ec10-ef63-4510-a64e-65ef2ac00cac",
+      "case": "D05",
+      "stage": "desarrollo",
+      "source_key_sha256": "dd0e279cca93f59a729aee35f9a0300d032ad05bdca9ab594a12c4b80857108c",
+      "text": "A Maryland man was sentenced Monday to six months in federal prison for stealing the [SOC_PERSONA_1] numbers and medical information of more than 11,000 intellectually and developmentally disabled people from the computers of his former employer, a state-licensed provider of case-management services to the disabled.  [SOC_PERSONA_2], 40, of Frederick also must serve six months of home detention as part of a two-year supervised-release period after his prison term ends. U.S. [SOC_PERSONA_3] in Baltimore also ordered Afonso to pay $75,000 in restitution to Frederick-based [SOC_PERSONA_4]., where he worked for three months in mid-2013 as an information technology manager and systems administrator.  The company terminated Afonso's employment and revoked his computer access Oct. 13, 2013, for reasons not disclosed in court records. Four days later, Afonso used another employee's username and password without her permission to begin the process of obtaining personal information of 11,238 clients  about half the state's total population of adults and children with intellectual and developmental disabilities, according to court records.  Afonso pleaded guilty in January to an identity theft charge that carries a maximum penalty of five years in prison and a $250,000 fine, plus restitution.  The company incurred costs to investigate the breach, restore security, notify clients and provide them with a year's worth of identity theft protection, according to the plea agreement.  [SOC_PERSONA_5], a spokeswoman for the Maryland U.S. attorney's office, said in an email there is no indication Afonso used the information for harm or planned to do so.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "fuga_datos",
+          "quote": "for stealing the [SOC_PERSONA_1] numbers and medical information",
+          "note": "La sustracción de información es el hecho descrito en la sentencia."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "critica",
+          "quote": "medical information of more than 11,000",
+          "note": "La sustracción informada involucra datos médicos de miles de personas."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "medical information",
+          "quote": "medical information",
+          "note": "La información médica está incluida explícitamente entre los datos sustraídos."
+        }
+      }
+    },
+    {
+      "source_id": "aa3b084f-48a8-4704-891b-c424dc383611",
+      "case": "D06",
+      "stage": "desarrollo",
+      "source_key_sha256": "d8f0442581960e4dc749f0a42edeb7bc37068c43356204dec2fd81f7fc30999e",
+      "text": "[SOC_PERSONA_1] of Nurses of Ontario (CNO) has been dealing with a \"cybersecurity incident\" that may have compromised the personal information of its almost 200,000 members, CBC News has learned.   The name of the college and some of the information hackers say they have access to appears on a website associated with ransomware attacks. The information appears near a \"secret data publication\" countdown clock, which appears to give the college just over 12 days to respond to whatever demands the attackers have made.   The hack was discovered Sept. 8, but the college did not tell its members about it until this morning when it posted a statement on its website after being contacted by CBC News.   The CNO has not responded to specific questions about the attack.",
+      "fields": {
+        "tipo": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": "may have compromised",
+          "note": "La atribución a ransomware y el acceso alegado quedan sin corroborar en el relato."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "may have compromised the personal information",
+          "note": "El posible compromiso de la información se describe como material por su alcance."
+        },
+        "activo_afectado": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": "personal information",
+          "note": "Se identifica información en riesgo, con afectación concreta por confirmar."
+        }
+      }
+    },
+    {
+      "source_id": "8d294516-e145-4a52-9423-b78683872e73",
+      "case": "D07",
+      "stage": "desarrollo",
+      "source_key_sha256": "5fa63c67c309b8d0391c5da1cecb260d3cd76c6226e990b67b0c6b295e86e246",
+      "text": "MasMovile a Spanish telecom operator got hit by REvil",
+      "fields": {
+        "tipo": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": "got hit by REvil",
+          "note": "El resumen menciona a un actor, con mecanismo y hecho principal indeterminados."
+        },
+        "severidad": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": null,
+          "note": "El resumen carece de un alcance o efecto que permita graduar el incidente."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El resumen carece de mención de un activo concreto."
+        }
+      }
+    },
+    {
+      "source_id": "43cd7122-ec05-4d40-a30f-9ef060a39010",
+      "case": "D08",
+      "stage": "desarrollo",
+      "source_key_sha256": "45d66e9ddad556175818b7a7702bc9f10b220b060ae1e4c928d35a120e4636fb",
+      "text": "[SOC_PERSONA_1] were able to recover just over half of the $600,000 that was stolen from [SOC_PERSONA_2] in a business email compromise scheme.  The state police, working with other in and out-of-state law enforcement agencies were able to track down deposits made in multiple banks, Fredricsburgh.com reported. The $347,000 recovered will be returned to the district this week and the investigation is continuing. No arrests have been made.  The incident took place two weeks ago when a fake invoice was sent to the school district requesting payment for a new turf field installed at [SOC_PERSONA_3]. District officials were fooled and sent a partial payment for the $1.2 million job, but it did not go to the company that performed the work Fredricksburgh.com reported.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "fraude",
+          "quote": "a fake invoice was sent",
+          "note": "La factura falsa se vincula con una transferencia económica errónea."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "that was stolen",
+          "note": "El robo de fondos tiene impacto económico material y recuperación parcial."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El relato identifica la pérdida y el fraude, sin precisar la cuenta afectada."
+        }
+      }
+    },
+    {
+      "source_id": "e1b32920-7d99-48a9-b7ff-193f62b1b83e",
+      "case": "D09",
+      "stage": "desarrollo",
+      "source_key_sha256": "a975538338a7e28510d5245cf25c8befdfbe72bf1b054448d6126536413c2baf",
+      "text": "We learned on April 3, 2013 that an unknown person gained access to your account on our website by using your e-mail address and PIN. The unknown person then attempted to order an item from QVC using your stored credit card information. The credit card that you associated with your QVC account was not charged, and the unknown person was not able to see your credit card number (only the last four digits are visible). The unknown person may have viewed other information associated with your account, including your name, address, e-mail address, and transaction history. We cancelled the order and closed the account.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "acceso_no_autorizado",
+          "quote": "an unknown person gained access to your account",
+          "note": "El acceso de un tercero está confirmado en la notificación."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "gained access to your account",
+          "note": "El compromiso de la cuenta está confirmado y hubo un intento de compra."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "account on our website",
+          "quote": "account on our website",
+          "note": "La cuenta del cliente es el activo explícitamente comprometido."
+        }
+      }
+    },
+    {
+      "source_id": "27dfe929-bf85-4c0a-95c5-3c782000cd56",
+      "case": "D10",
+      "stage": "desarrollo",
+      "source_key_sha256": "aa466dc3cc10beb714daf5559e253912879c9c91238064ce11299a88f37b53b9",
+      "text": "A Texas man was found guilty Thursday of hacking into the [SOC_PERSONA_1] computer system and then using it to send about 2 million phishing emails, the U.S. Department of Justice said.  A jury found 33-year-old [SOC_PERSONA_2] guilty of 27 federal criminal charges, including conspiracy to commit wire fraud, wire fraud, attempted wire fraud, unauthorized impairment of a protected computer, unauthorized access to a protected computer to obtain information and aggravated identity theft, authorities said.  He faces a statutory maximum sentence of more than 350 years in federal prison, according to the Department of Justice .  Aloba and his co-conspirators gained access to an employee’s email account in 2017 and then sent out emails with a link to a phishing website disguised as a Dropbox link, and asked employees for email addresses and passwords, authorities said.  Thousands of employees gave out their email credentials to the hacker, who then used them to send out millions of phishing emails, the DOJ said.  The scam emails claimed to be from  [SOC_PERSONA_3], [SOC_PERSONA_4], and other companies, and linked victims to a webpage asking for their banking login credentials, personal identifying information and credit card information, the Department of Justice said.  Victims who put in their credit card information lost a combined total of $15,000, according to court documents.  When investigators searched Aloba’s Texas home, they found a laptop hidden in a closet with fresh blood smeared over it, a broken iPhone in a bathroom sink and a thumb drive in a toilet, authorities said.  On the laptop and thumb drive, investigators found software designed to facilitate phishing attacks, including an [SOC_PERSONA_3] phishing kit used on L.A. court employees, according to the DOJ.  Aloba was taken into federal custody after the verdict was read Thursday, authorities said.  The L.A. court spent $45,000 to respond to the attack, according to a news release.  A co-defendant, [SOC_PERSONA_5], 28, of [SOC_PERSONA_6], pleaded guilty last month to one count of conspiracy to commit wire fraud, the DOJ said. Three other co-defendants remain at large outside the [SOC_PERSONA_7].  Aloba was initially charged by the [SOC_PERSONA_8], but the case was referred to the [SOC_PERSONA_9]’s Office for federal prosecution.  His sentencing hearing is scheduled for October 21, authorities said.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "phishing",
+          "quote": "about 2 million phishing emails",
+          "note": "El incidente descrito destaca la campaña masiva de mensajes engañosos."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "critica",
+          "quote": "Thousands of employees gave out their email credentials",
+          "note": "Miles de credenciales fueron entregadas durante la campaña descrita."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "email credentials",
+          "quote": "gave out their email credentials",
+          "note": "Las credenciales de correo figuran como recurso capturado."
+        }
+      }
+    },
+    {
+      "source_id": "204cd5cc-eb8c-4164-b7ff-d2ae1edc2fe5",
+      "case": "D11",
+      "stage": "desarrollo",
+      "source_key_sha256": "5ebb2d099966c46e5f39b766aa1b49f26be9d9088c2400431a2c01e8c4cd4207",
+      "text": "Hacker uses stolen credentials to change grades in community college server",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "acceso_no_autorizado",
+          "quote": "Hacker uses stolen credentials",
+          "note": "Las credenciales sustraídas se vinculan con un acceso ajeno."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "change grades",
+          "note": "La modificación de calificaciones compromete la integridad académica."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "community college server",
+          "quote": "community college server",
+          "note": "El servidor figura como blanco de la modificación."
+        }
+      }
+    },
+    {
+      "source_id": "0d4bd847-edc4-441b-bcce-001133b63da1",
+      "case": "D12",
+      "stage": "desarrollo",
+      "source_key_sha256": "1b85d9996671cb362054dcb5d552601e106c0ef25655e52d8ff81c7b7a89c020",
+      "text": "[SOC_PERSONA_1] pays ransomware demand - [SOC_PERSONA_2]’s Office",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "pays ransomware demand",
+          "note": "La exigencia pagada se identifica explícitamente como ransomware."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "pays ransomware demand",
+          "note": "Se informa un pago por el incidente, con alcance técnico indeterminado."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El titular indica la organización y el pago sin nombrar un activo afectado."
+        }
+      }
+    },
+    {
+      "source_id": "26d0dde5-15a0-44c9-bec4-e9106c8dbb30",
+      "case": "D13",
+      "stage": "desarrollo",
+      "source_key_sha256": "d6007dbe5771a3a0c4c7666a5afb842c8bd7148d4aa709b357df5ffeb270c8c5",
+      "text": "[SOC_PERSONA_1] of [SOC_PERSONA_2] at [SOC_PERSONA_3] of Medicine today announced it is mailing notification letters to an estimated 3,716 persons whose information may have been affected in a cyber phishing incident involving some School of Medicine email accounts.  A leading independent forensic firm conducted a lengthy and extensive review that concluded on Sept. 13, 2019, and confirmed that an unauthorized third party gained access to several email accounts during the approximate timeframe of May 17, 2018, to June 18, 2018. This review confirmed that some patients’ personal information was contained in the affected email accounts, possibly related to treatments received when they were seen by a UNC physician.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "phishing",
+          "quote": "in a cyber phishing incident",
+          "note": "La notificación identifica phishing como incidente y documenta acceso posterior."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "confirmed that an unauthorized third party gained access to several email accounts",
+          "note": "El acceso a cuentas está confirmado y la información personal estaba alojada en ellas."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "email accounts",
+          "quote": "several email accounts",
+          "note": "Las cuentas de correo son el activo directamente comprometido."
+        }
+      }
+    },
+    {
+      "source_id": "8456b1dc-aae2-4f12-a9a0-64f193f16d6a",
+      "case": "D14",
+      "stage": "desarrollo",
+      "source_key_sha256": "5451039cfdb73ee95a0004563d5cf263e2199bc5fbd9825d5ca2ab1e45e6e34b",
+      "text": "DNS redirection part of [SOC_PERSONA_1] breach.",
+      "fields": {
+        "tipo": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": "DNS redirection",
+          "note": "La redirección aparece asociada a una brecha cuyo hecho principal queda indeterminado."
+        },
+        "severidad": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": null,
+          "note": "El resumen carece de impacto y alcance observables."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "DNS",
+          "quote": "DNS redirection",
+          "note": "La redirección identifica la función DNS afectada."
+        }
+      }
+    },
+    {
+      "source_id": "d3acc0c2-0ada-4477-b9c9-b9e97f59ba8a",
+      "case": "D15",
+      "stage": "desarrollo",
+      "source_key_sha256": "e7e4cd8209fdb086ce60903b9d191153d4fb83eaf29d650f3daacd444f819de3",
+      "text": "Austin clinic warns patients of data breach - [SOC_PERSONA_1]",
+      "fields": {
+        "tipo": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": "data breach",
+          "note": "La mención de una brecha de datos carece del contexto necesario para distinguir acceso y fuga."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "warns patients of data breach",
+          "note": "El aviso a pacientes sustenta posible impacto material sobre su información."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El titular carece de un activo específico."
+        }
+      }
+    },
+    {
+      "source_id": "f0200f11-5250-4efb-9f06-2860d91a3105",
+      "case": "D16",
+      "stage": "desarrollo",
+      "source_key_sha256": "a6bddf5abbdea430d4f6c851de5c1ece9f96b85a8a562cdbcc067149b9c0130f",
+      "text": "A Sarnia-based cultural organization was victimized this summer by hackers who seized its computer system and demanded a ransom to unlock the files and data",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "demanded a ransom to unlock the files and data",
+          "note": "El bloqueo de información con rescate caracteriza ransomware."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "seized its computer system",
+          "note": "El bloqueo del sistema tiene impacto material con alcance operativo sin precisar."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "computer system",
+          "quote": "its computer system",
+          "note": "El sistema informático es el recurso explícitamente afectado."
+        }
+      }
+    },
+    {
+      "source_id": "207a8e63-11b1-4060-ba78-1eef9c604316",
+      "case": "D17",
+      "stage": "desarrollo",
+      "source_key_sha256": "208e0beb33d7b675d09585453167fbabe67d690242e215ad08e2096a8324af51",
+      "text": "[SOC_PERSONA_1], an Indian company that provides lending software to banks and retail stores, has suffered a major ransomware attack that crippled some of its internal networks and encrypted sensitive business information.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "major ransomware attack",
+          "note": "El relato identifica el incidente como ransomware."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "critica",
+          "quote": "crippled some of its internal networks and encrypted sensitive business information",
+          "note": "El daño activo a redes y datos se describe explícitamente como grave."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "internal networks",
+          "quote": "crippled some of its internal networks",
+          "note": "Las redes internas sufrieron la indisponibilidad observada."
+        }
+      }
+    },
+    {
+      "source_id": "7515e710-157a-498d-bbf2-39a742f72f9b",
+      "case": "D18",
+      "stage": "desarrollo",
+      "source_key_sha256": "6340693f32640e30020b19398f19f80a346cef4c46822eefb4adcfa2c0c3be31",
+      "text": "16,000 people are being notified of a major risk to their private health information following an email attack on a health services company. I'm talking birth dates, [SOC_PERSONA_1] numbers, insurance info, diagnoses, addresses and more.  [SOC_PERSONA_2], a nonprofit human and health services organization out of Pontiac, Michigan, is the company under fire and its patients are starting to receive the dreaded hacking warning.  [SOC_PERSONA_3] 14, a hacker broke into an employee's email account and roamed around in the system for over 23 minutes.  In that time, the unidentified intruder sent phishing emails to a number of the employee's contacts. They also had access to incredibly private information such as names, client ID numbers, services dates, types of service provided, birth dates, telephone numbers, addresses, diagnoses, health plan ID numbers, insurance numbers and [SOC_PERSONA_1] numbers.  [SOC_PERSONA_2] staff recognized the hacker after 15 minutes and worked diligently to cut him or her (or them) from the account.  After the debacle, [SOC_PERSONA_4], director of IT at [SOC_PERSONA_5], released this statement:  \"We took action within 15 minutes of the intruder gaining access to block him or her from the affected email account and based on this incident, even stronger email protocol has been implemented. We feel reassured by the fact it doesn't appear the person gained access in search of PHI (protected healthcare information), but simply to perpetuate the phishing scheme, based on the amount of time the hacker spent in the account and the actions we know he or she took.\"",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "phishing",
+          "quote": "sent phishing emails",
+          "note": "El reporte destaca el uso de una cuenta comprometida para propagar phishing."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "major risk to their private health information",
+          "note": "El riesgo de privacidad es material. La extracción de datos queda sin confirmar."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "employee's email account",
+          "quote": "broke into an employee's email account",
+          "note": "La cuenta de correo del empleado registra el acceso inicial confirmado."
+        }
+      }
+    },
+    {
+      "source_id": "690d300e-98cf-42b4-89bf-23fb4852bff3",
+      "case": "D19",
+      "stage": "desarrollo",
+      "source_key_sha256": "1a007221f58c495bc3f0e975a3b83dd1e923938a15db864f03fdb7f2bdc3941c",
+      "text": "Contractor (treating as insider) was found to have 6,600 county employees personal information, individual checking and bank routing numbers were found on their computer(s).",
+      "fields": {
+        "tipo": {
+          "status": "ambiguo",
+          "value": null,
+          "quote": "were found on their computer(s)",
+          "note": "La copia aparece en equipos del contratista y su autorización queda indeterminada."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "6,600 county employees personal information",
+          "note": "El volumen y la sensibilidad de la información sustentan impacto material probable."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "county employees personal information",
+          "quote": "county employees personal information",
+          "note": "La información del personal es el objeto explícito del hallazgo."
+        }
+      }
+    },
+    {
+      "source_id": "a073aa0e-cc7e-416f-9a59-4d97a39ff367",
+      "case": "D20",
+      "stage": "desarrollo",
+      "source_key_sha256": "c10e34de3b3cfcd4984e84fd32c8d0cc9a5c2933109b69b4fad57529a7697bfd",
+      "text": "More than 43,000 former and current employees of Chicago-based [SOC_PERSONA_1] (ALC) are being notified that their personal data  including [SOC_PERSONA_2] numbers and pay information  may be at risk after an unauthorized third party breached ALC's payroll vendor and gained access to sensitive files.  How many victims? 43,600 former and current employees.   What type of personal information? Names, addresses, birthdates, [SOC_PERSONA_2] numbers and pay information.  What happened? An unauthorized third party improperly obtained ALC's payroll vendor credentials and used the credentials to access sensitive files in the vendor's system.  What was the response? ALC opened an investigation and is cooperating with law enforcement. Steps have been taken to prevent further unauthorized access to payroll systems, including deactivating the credentials used by the third party, as well as taking payroll systems offline until the issue was resolved. The vendor implemented two-factor authentication for accessing payroll records. ALC is notifying all impacted individuals, and is offering them one year of credit monitoring services.    Details: ALC was alerted by its payroll vendor on Feb. 14 that an unauthorized party gained access to the vendor's system. The unauthorized access was gained from Dec. 14, 2013, to Jan. 14.  Quote: In working with the FBI and the [SOC_PERSONA_3] (IRS) on this matter, the FBI and IRS have advised us that they believe that the personal information accessed in this case may be used by criminals to file fraudulent tax returns, [SOC_PERSONA_4], executive vice president and general counsel with [SOC_PERSONA_1], wrote in the notification letter.  Source: doj.nh.gov, [SOC_PERSONA_1], Feb. 26, 2014.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "acceso_no_autorizado",
+          "quote": "an unauthorized third party breached",
+          "note": "El reporte confirma acceso indebido al proveedor de nómina."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "gained access to sensitive files",
+          "note": "El acceso confirmado afecta archivos sensibles a escala considerable."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "sensitive files",
+          "quote": "gained access to sensitive files",
+          "note": "Los archivos sensibles figuran como recurso consultado."
+        }
+      }
+    },
+    {
+      "source_id": "08a1428a-138a-4696-bac7-5fe6d3af4665",
+      "case": "D21",
+      "stage": "desarrollo",
+      "source_key_sha256": "587de4dd1556301b8b0720ce5a8aada04cc615190776d6af8134c9d37b93640d",
+      "text": "Actor attaches keyloggers to computer lab workstations to collect credentials and rig an election for student body president",
+      "fields": {
+        "tipo": {
+          "status": "ambiguo",
+          "value": null,
+          "quote": "attaches keyloggers",
+          "note": "El relato identifica un mecanismo de captura cuya naturaleza física o lógica queda imprecisa."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "media",
+          "quote": "to collect credentials and rig an election",
+          "note": "Se documenta la finalidad del ataque. El resultado y el alcance permanecen inciertos."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "computer lab workstations",
+          "quote": "computer lab workstations",
+          "note": "Los equipos del laboratorio figuran como recurso afectado."
+        }
+      }
+    },
+    {
+      "source_id": "6bd0e414-91cc-45a5-ae61-19c55b1c83eb",
+      "case": "D22",
+      "stage": "desarrollo",
+      "source_key_sha256": "b995b85f17fae25f4345facfa27a0a338eb2a7802b3d647ba836017a5550bae3",
+      "text": "[SOC_PERSONA_1] reported an breach when unauthorized person access an employees email account",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "acceso_no_autorizado",
+          "quote": "unauthorized person access",
+          "note": "El relato identifica un acceso sin autorización."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "reported an breach",
+          "note": "El acceso efectivo a una cuenta representa compromiso material."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "email account",
+          "quote": "an employees email account",
+          "note": "La cuenta de correo está mencionada explícitamente."
+        }
+      }
+    },
+    {
+      "source_id": "9a441659-c7db-4b67-8527-48977fd9cb0b",
+      "case": "D23",
+      "stage": "desarrollo",
+      "source_key_sha256": "7d63229f29b2f8f2e61a8dff7fba1b54e9a23ede16b94ae24911de2bf90d14a7",
+      "text": "KICKICO, an initial coin offering (ICO) project launched on top of the Ethereum blockchain protocol, was hacked on July 27 and lost more than 70 million KICK worth $7.7 million",
+      "fields": {
+        "tipo": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": "was hacked",
+          "note": "El reporte describe pérdida de activos y un compromiso sin detalle del mecanismo."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "lost more than 70 million KICK",
+          "note": "La sustracción de activos digitales tiene impacto económico material."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "KICK",
+          "quote": "70 million KICK",
+          "note": "La unidad digital sustraída se identifica por su nombre en el reporte."
+        }
+      }
+    },
+    {
+      "source_id": "604efa3c-cf36-4001-a6db-eb03e3164d30",
+      "case": "D24",
+      "stage": "desarrollo",
+      "source_key_sha256": "bf78b999d7cab5c95affaf3ff8c8a2bbb24d1450658d45bc2278740d8b7daa47",
+      "text": "Ransomware infects two servers",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "Ransomware infects",
+          "note": "La infección se atribuye directamente a ransomware."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "infects two servers",
+          "note": "Se confirma un compromiso que afecta a dos servidores."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "servers",
+          "quote": "two servers",
+          "note": "Los servidores aparecen como activos infectados."
+        }
+      }
+    },
+    {
+      "source_id": "4ebd1bce-12f4-4cee-8ac1-266c4db915e4",
+      "case": "D25",
+      "stage": "desarrollo",
+      "source_key_sha256": "143a5dfc64929043767b36710de652c20e8acfb73074e77c93dcec5827908b81",
+      "text": "It seems that [SOC_PERSONA_1] LLC had a breach in 2015 that they first reported to Oregon this month.  The breach occurred between June 1, 2015 and August 31, 2015, and was discovered on December 10, 2015. Affected patients were notified on December 22, 2015.  Why they are first reporting this to Oregon is unclear to this blogger.  According to the notification letter to patients, BACC discovered that a substitute doctor who had been working for them had acquired patients' personal information, including names, addresses, and telephone numbers for unauthorized purposes.  After terminating employment with them, the unnamed doctor then reportedly contacted BACC's patients to tell them that BACC was closing its doors and their care was being transferred to him. That was not the truth, of course, and the matter was reported to [SOC_PERSONA_2].  Of note, BACC found out about the substitute doctor's theft of patient information from the doctor's former business manager, who reportedly contacted them and told them that their patient data had been in a Word document on a flash drive and stored in a cell phone that the doctor subsequently disposed of.  Disappointingly, BACC's notification letter to patients simply apologizes and assures them that they have policies in place to protect patient privacy. The letter does not indicate how they would prevent this from happening again.  I do not see this incident on HHS's public breach tool, so it's not clear how many patients may have been impacted.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "fuga_datos",
+          "quote": "theft of patient information",
+          "note": "La notificación se refiere a la obtención indebida de información de pacientes."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "for unauthorized purposes",
+          "note": "Se reporta obtención de datos personales. El traslado se describe mediante una fuente indirecta."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "patients' personal information",
+          "quote": "patients' personal information",
+          "note": "La información personal de pacientes es el recurso afectado."
+        }
+      }
+    },
+    {
+      "source_id": "dd9f7ece-111c-4013-8c24-0063160523ab",
+      "case": "D26",
+      "stage": "desarrollo",
+      "source_key_sha256": "bd7d09cf46e759baa95b2d59f718e107f9e0b89daed4c095ec7a3805a2ac829e",
+      "text": "Insider (nurse) viewing customer records without work-related purpose",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "uso_indebido",
+          "quote": "without work-related purpose",
+          "note": "El acceso interno se utilizó fuera de las funciones laborales."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "media",
+          "quote": "viewing customer records",
+          "note": "La consulta observada tiene alcance indeterminado y daño adicional sin confirmar."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "customer records",
+          "quote": "viewing customer records",
+          "note": "Los registros consultados están identificados."
+        }
+      }
+    },
+    {
+      "source_id": "d26a91f1-745d-49a3-9339-50014d3dd7fe",
+      "case": "D27",
+      "stage": "desarrollo",
+      "source_key_sha256": "b11d1b461872cf9ca6d5137a7b5c184132e5c0617746b75f2869a144df26219d",
+      "text": "Doctor was accessing patient records without a valid reason.  He asserts it was when he was teaching his wife to use the system (also not authorized).",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "uso_indebido",
+          "quote": "accessing patient records without a valid reason",
+          "note": "El médico usó el acceso a expedientes fuera del propósito autorizado."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "accessing patient records without a valid reason",
+          "note": "La consulta de información clínica constituye un impacto material de confidencialidad."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "patient records",
+          "quote": "accessing patient records",
+          "note": "El reporte identifica los expedientes consultados."
+        }
+      }
+    },
+    {
+      "source_id": "859d9e74-0c0a-4911-99d0-150a707de26a",
+      "case": "D28",
+      "stage": "desarrollo",
+      "source_key_sha256": "d30053b30efe9e3cc1b755ea46ba9b5b527d269d3a9e390cdde2a5bbf7120b26",
+      "text": "spoofed email causes transfer of 40 million Euros",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "fraude",
+          "quote": "spoofed email causes transfer",
+          "note": "La transferencia inducida es el hecho material descrito."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "transfer of 40 million Euros",
+          "note": "El importe de la transferencia respalda impacto financiero material."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El titular menciona una transferencia sin identificar la cuenta o instrumento afectado."
+        }
+      }
+    },
+    {
+      "source_id": "5e3165c4-1fc9-4f82-9f8a-081a41183f89",
+      "case": "D29",
+      "stage": "desarrollo",
+      "source_key_sha256": "0c8c6f68258d707883a4ca5abc589ebdfbc47f4784a06bbfcc9332049935b906",
+      "text": "After opening a malicious attachment in a phishing email, an employee at University of [SOC_PERSONA_1] in Seattle may have exposed the personal information of more than 90,000 [SOC_PERSONA_2] and University of [SOC_PERSONA_3] patients.  The breach took place in October. According to a press release on the UW Medicine website, upon opening the malware-laden attachment, the unnamed piece of malicious software then took control of the computer. The infected computer contained patient data and the malware went unnoticed for one day before staff members took measures to prevent any further malicious activity.  UW Medicine says that it conducted an internal investigation and does not believe that patient data was sought or targeted in the attack. Despite this belief, the malware is said to have accessed the personal information of more than 90,000 current and former patients. The potentially exposed data include names, medical record numbers, other demographics (which may include address, phone number), dates of service, charge amounts for services received, dates of birth, and [SOC_PERSONA_4] or [SOC_PERSONA_5] (Medicare) numbers.  The press release also announces that UW Medicine has implemented a review and is conducting employee training and other outreach efforts in response to the incident.  UW Medicine apologized for the breach, saying it will attempt to contact each individual affected via email. As is the industry standard, the company has also hired a firm specializing in data breach prevention and response to manage a call center on behalf of UW Medicine.  Threatpost attempted to contact UW Medicine for comment and clarification, but the companys spokesperson was not available at the time of publication.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "malicious software then took control of the computer",
+          "note": "El software malicioso tomó el control del equipo."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "took control of the computer",
+          "note": "El control del equipo está confirmado. La exposición de datos se presenta como potencial."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "infected computer",
+          "quote": "The infected computer contained patient data",
+          "note": "Se identifica como activo el equipo comprometido."
+        }
+      }
+    },
+    {
+      "source_id": "d926af5d-04e5-4c27-925b-c1d84eb50eaf",
+      "case": "D30",
+      "stage": "desarrollo",
+      "source_key_sha256": "431d083684ac78be9376079ae3e6312f34ea58411c404d2be57363129b357130",
+      "text": "internal actor downloaded a trove of company documents  about 40 gigabytes  over a four-year period, including code",
+      "fields": {
+        "tipo": {
+          "status": "ambiguo",
+          "value": null,
+          "quote": "downloaded a trove of company documents",
+          "note": "El resumen declara una descarga interna y deja indeterminado su permiso o destino."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "about 40 gigabytes",
+          "note": "El volumen y la presencia de código respaldan posible impacto material."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "company documents",
+          "quote": "company documents",
+          "note": "Los documentos de la organización son el objeto de la descarga."
+        }
+      }
+    },
+    {
+      "source_id": "e1129b03-711e-4d0a-8973-866551374ec1",
+      "case": "D31",
+      "stage": "desarrollo",
+      "source_key_sha256": "57f4313103c435bd29c9701d7dee77889a7ea75ede83781529c8c89eb8ba71e9",
+      "text": "UC [SOC_PERSONA_1] officials are notifying 1,800 patients that their personal or medical information may be compromised after three doctors were hit with an email phishing scam.  The physicians' email accounts were exposed to malicious software in the mid-December security breach, health system spokesperson [SOC_PERSONA_2] said. He said the doctors assumed the email came from the I-T department when they opened it but instead were phishing scams.  The emails contained patients' names, medical record numbers and limited information associated with a clinic or hospital visits. The emails did not list credit card or [SOC_PERSONA_3] numbers.  The doctors first noticed the problem when emails disappeared from their accounts. Emails also were sent from their accounts to people outside of the health system, Casey said.  Some patients at UC [SOC_PERSONA_4] said they were still concerned about the incident.  \"It's a little scary, still not good for the people who come here, \" UC [SOC_PERSONA_4] visitor [SOC_PERSONA_5] said.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "phishing",
+          "quote": "hit with an email phishing scam",
+          "note": "El relato identifica una campaña de correo engañoso."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "may be compromised",
+          "note": "El compromiso de cuentas y la posible exposición de datos sanitarios sustentan impacto material."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "physicians' email accounts",
+          "quote": "The physicians' email accounts",
+          "note": "Las cuentas de correo de los médicos son el recurso comprometido."
+        }
+      }
+    },
+    {
+      "source_id": "aca22495-bd4c-4be1-b779-bcf7dc3f5c08",
+      "case": "D32",
+      "stage": "desarrollo",
+      "source_key_sha256": "15edde8ff6fe52f73542f2e186a6ccfb4d7d04830688e1cb316d2a0b3b331927",
+      "text": "Secret information on counter-terrorism shared by foreign governments may have been compromised by a massive data theft by a senior IT technician for the NDB, Switzerland's intelligence service, European national security sources said.  Intelligence agencies in the [SOC_PERSONA_1] and Britain are among those who were warned by Swiss authorities that their data could have been put in jeopardy, said one of the sources, who asked for anonymity when discussing sensitive information.  Swiss authorities arrested the technician suspected in the data theft last summer amid signs he was acting suspiciously. He later was released from prison while a criminal investigation by the office of Switzerland's [SOC_PERSONA_2] continues, according to two sources familiar with the case.  The suspect's name was not made public. Swiss authorities believe he intended to sell the stolen data to foreign officials or commercial buyers.  A European security source said investigators now believe the suspect became disgruntled because he felt he was being ignored and his advice on operating the data systems was not being taken seriously.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "fuga_datos",
+          "quote": "massive data theft",
+          "note": "El hecho principal se describe como sustracción de datos en investigación."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "may have been compromised",
+          "note": "El riesgo para información sensible se atribuye a fuentes y queda por confirmar."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "Secret information on counter-terrorism",
+          "quote": "Secret information on counter-terrorism",
+          "note": "El reporte identifica la información compartida que pudo verse afectada."
+        }
+      }
+    },
+    {
+      "source_id": "10a7cc09-eabf-45e6-ae2f-f35bec70f118",
+      "case": "P01",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "0cfd065e3cd0c56ef6666f4d15049823f6bb20f441021720497e70ce3b88feab",
+      "text": "Título: Datos inaccesibles en el servicio de copias\nUn programa malicioso cifró los datos de clientes alojados en un proveedor de respaldos en la nube. Se exigió un pago para recuperarlos.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "Un programa malicioso cifró",
+          "note": "El cifrado y la exigencia de pago se describen como ransomware."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "cifró los datos de clientes",
+          "note": "El acceso a copias se perdió. La criticidad del servicio queda sin precisar."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "datos de clientes",
+          "quote": "cifró los datos de clientes",
+          "note": "El texto identifica los datos cifrados."
+        }
+      }
+    },
+    {
+      "source_id": "34a8a647-3f7c-412a-b152-bd6a53f116af",
+      "case": "P02",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "181ea277b3b17ef70ea3d552bdc0807ce6290155bd0c5cc1dd83f13406a42dbf",
+      "text": "Título: Solicitud de información al área de finanzas\nUna cuenta de correo falsa que se hacía pasar por la institución pidió datos del personal al área de finanzas. Un integrante del área respondió al mensaje.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "phishing",
+          "quote": "Una cuenta de correo falsa",
+          "note": "La cuenta suplantada solicitó información del personal."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "media",
+          "quote": "respondió al mensaje",
+          "note": "Hubo una respuesta. El alcance del intercambio y la entrega de datos quedan por confirmar."
+        },
+        "activo_afectado": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": null,
+          "note": "Se mencionan datos solicitados y una cuenta falsa. El activo efectivamente afectado queda indeterminado."
+        }
+      }
+    },
+    {
+      "source_id": "53bc4282-98c5-4655-b806-568677ebbc22",
+      "case": "P03",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "2582fdeee36531f358d33135fe5602ec2673489407e0d2ff348a822e3d08fb8b",
+      "text": "Título: Consultas de expedientes fuera de las funciones asignadas\nUna persona del hospital usó su acceso de trabajo para consultar expedientes de pacientes que no estaban a su cargo.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "uso_indebido",
+          "quote": "usó su acceso de trabajo",
+          "note": "El acceso laboral se utilizó fuera de las funciones asignadas."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "consultar expedientes de pacientes que no estaban a su cargo",
+          "note": "La consulta de expedientes clínicos compromete la confidencialidad de información sensible."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "expedientes de pacientes",
+          "quote": "consultar expedientes de pacientes",
+          "note": "Los expedientes de pacientes fueron consultados."
+        }
+      }
+    },
+    {
+      "source_id": "59bddef4-a79f-4088-9fec-180af80e0f7f",
+      "case": "P04",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "2d4516dd6db768412656e6f508d885630ce8bf31a057a4d648ad8f48940a3ce5",
+      "text": "Título: Acceso externo a registros de soporte\nUn proveedor notificó un acceso no autorizado al sistema de soporte. La investigación identificó que alguien consultó registros mediante un conector de terceros.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "acceso_no_autorizado",
+          "quote": "acceso no autorizado al sistema de soporte",
+          "note": "El reporte declara acceso indebido al sistema de soporte."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "alguien consultó registros",
+          "note": "El acceso y la consulta están confirmados. El alcance de una extracción queda indeterminado."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "sistema de soporte",
+          "quote": "acceso no autorizado al sistema de soporte",
+          "note": "El sistema de soporte figura como el recurso accedido."
+        }
+      }
+    },
+    {
+      "source_id": "a1d4f272-602a-49a5-ad30-2470f2e18e3e",
+      "case": "P05",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "1c3edbbc7e08cdb0ed7dfc6aab1a28b5ec0dbb1049d6064add7352b0f6e3d45e",
+      "text": "Título: Mensaje dirigido con una orden de transferencia\nUn mensaje engañoso dirigido a un empleado de una firma de inversiones logró que iniciara una transferencia de dinero.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "phishing",
+          "quote": "Un mensaje engañoso dirigido a un empleado",
+          "note": "El incidente se presenta como el envío de un mensaje dirigido para inducir una acción."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "iniciara una transferencia de dinero",
+          "note": "La transferencia iniciada sustenta un riesgo financiero material."
+        },
+        "activo_afectado": {
+          "status": "insuficiente",
+          "value": null,
+          "quote": null,
+          "note": "Se informa la acción inducida y queda sin identificar el activo financiero efectivamente afectado."
+        }
+      }
+    },
+    {
+      "source_id": "b2e18ea8-82c4-4711-a94a-716b26409657",
+      "case": "P06",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "c41ae4596790a5b91bcd2e39ca2c838b9b03910b3dfb1e7af72685871496673f",
+      "text": "Título: Uso indebido de datos por personal de atención\nUn agente del centro de llamadas aprovechó su acceso laboral a datos de tarjetas de clientes para utilizarlos de forma fraudulenta.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "uso_indebido",
+          "quote": "aprovechó su acceso laboral",
+          "note": "El agente abusó del acceso a datos concedido por su trabajo."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "para utilizarlos de forma fraudulenta",
+          "note": "Hay un uso indebido de información financiera con impacto material."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "datos de tarjetas de clientes",
+          "quote": "datos de tarjetas de clientes",
+          "note": "Se indica qué información se utilizó de forma fraudulenta."
+        }
+      }
+    },
+    {
+      "source_id": "e1f4c99f-7f2f-42af-baa0-ae5637045720",
+      "case": "P07",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "2fa3aaea74b8538795fef130e9ff8f0de1f4eda158c84d493268914e328bd695",
+      "text": "Título: Incidente informático en un fabricante\nUn fabricante de semiconductores comunicó un incidente causado por ransomware.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "malware",
+          "quote": "causado por ransomware",
+          "note": "El reporte atribuye el incidente a ransomware."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "incidente causado por ransomware",
+          "note": "El ransomware reportado respalda posible compromiso material del sistema."
+        },
+        "activo_afectado": {
+          "status": "ausente",
+          "value": null,
+          "quote": null,
+          "note": "El reporte menciona al fabricante sin identificar el recurso afectado."
+        }
+      }
+    },
+    {
+      "source_id": "e4e18948-f363-453e-8699-5b66866539ff",
+      "case": "P08",
+      "stage": "piloto_archivado",
+      "source_key_sha256": "7e0dbda4deab65b74cea9d477c9d340334c980f2dd291c8048758ef258254916",
+      "text": "Título: Accesos a la banca web de clientes\nSe utilizaron credenciales sustraídas a un tercero para ingresar en la banca web de varios clientes sin su autorización.",
+      "fields": {
+        "tipo": {
+          "status": "etiquetado",
+          "value": "acceso_no_autorizado",
+          "quote": "sin su autorización",
+          "note": "Se documentan ingresos a cuentas bancarias de clientes sin su permiso."
+        },
+        "severidad": {
+          "status": "etiquetado",
+          "value": "alta",
+          "quote": "ingresar en la banca web de varios clientes",
+          "note": "Hay compromiso confirmado de acceso bancario para varios clientes."
+        },
+        "activo_afectado": {
+          "status": "etiquetado",
+          "value": "banca web",
+          "quote": "la banca web de varios clientes",
+          "note": "La banca web es el activo de servicio al que accedieron."
+        }
+      }
+    }
+  ]
+}

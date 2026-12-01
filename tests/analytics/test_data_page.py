@@ -100,6 +100,37 @@ def test_data_page_requires_session_and_clears_expired_view(data_page):
     assert not app.exception and not app.dataframe and "data_view_result" not in app.session_state
 
 
+def test_exploratory_views_and_history_are_reachable(data_page, monkeypatch):
+    app, workspace, token, _ = data_page
+    _sign_in(app, workspace, token)
+    app.session_state["data_view_result"] = workspace.open(token)
+    app.run().radio(key="data_section").set_value("Estadística").run()
+    mode = "data_eda_mode"
+    for choice, title in (
+        ("Cobertura por clase", "Cobertura por fuente, clase y partición"),
+        ("Cruces entre variables", "Intensidad ponderada por tipo original de EuRepoC"),
+        ("Texto por clase", "Descripción protegida por clase"),
+    ):
+        app.selectbox(key=mode).set_value(choice).run()
+        assert not app.exception and any(item.value == title for item in app.subheader)
+    app.selectbox(key=mode).set_value("Filtros y duplicados").run()
+    _button(app, "Auditar los filtros del benchmark EuRepoC").click().run()
+    _settle(app, "data_eda_audit")
+    assert any(item.value == "Flujo de selección de EuRepoC" for item in app.subheader)
+    app.selectbox(key=mode).set_value("Tendencias").run()
+    assert not app.exception and any("carece de fechas" in item.value for item in app.info)
+
+    def history(_, filters):
+        assert filters["solo_reales"] and filters["incluir_serie"]
+        return {"registros": [], "siguiente": None, "serie": []}
+
+    monkeypatch.setattr(workspace.api, "data_history", history)
+    app.radio(key="data_section").set_value("Histórico operativo").run()
+    _button(app, "Consultar histórico").click().run()
+    _settle(app, "data_history_page")
+    assert any(item.value == "Registros históricos" for item in app.subheader)
+
+
 def test_complete_synthetic_demo_across_data_views(data_page):
     app, workspace, token, _ = data_page
     _sign_in(app, workspace, token)
@@ -120,8 +151,23 @@ def test_complete_synthetic_demo_across_data_views(data_page):
     saved = app.session_state["data_manifest_result"]
     _, payload = workspace.read_manifest(saved["run_id"], token)
     assert json.loads(payload)["content"]["synthetic_demo"]["total_cases"] == 640
+    app.radio(key="data_section").set_value("Estadística").run()
+    app.selectbox(key="data_eda_mode").set_value("Tendencias").run()
+    assert any(item.value == "Serie de fechas" for item in app.subheader)
+    app.radio(key="data_section").set_value("Histórico sintético").run()
+    _button(app, "Consultar histórico").click().run()
+    _settle(app, "data_history_page")
+    first = app.session_state["data_history_page_result"]
+    assert len(first["series"]) == 12 and sum(row["Registros"] for row in first["series"]) == 640
+    assert any(item.value == "Composición mensual por clase" for item in app.subheader)
+    assert len(app.get("download_button")) == 3
+    app.button(key="data_history_next").click().run()
+    _settle(app, "data_history_page")
+    second = app.session_state["data_history_page_result"]
+    assert second["composition"] == first["composition"] and len(second["cursors"]) == 2
+    assert not {row["id"] for row in first["page"]["registros"]} & {row["id"] for row in second["page"]["registros"]}
     app.radio(key="data_mode").set_value("Fuentes existentes").run()
-    assert "data_view_result" not in app.session_state
+    assert "data_view_result" not in app.session_state and "data_history_page_result" not in app.session_state
     assert not app.dataframe
 
 

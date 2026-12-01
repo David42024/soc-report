@@ -15,14 +15,14 @@ from src.evaluation.contracts import EvaluationSet
 from src.evaluation.dataset import FinalSelection
 from src.evaluation.metrics import curves, operations
 from src.evaluation.predictors import CloudEvaluation, cloud_options
-from src.inference.experimental import CloudParameters, CloudSearch, budget_quote, prompt_versions
+from src.inference.experimental import CloudParameters, CloudSearch, Prediction, budget_quote, prompt_versions, severity_thresholds
 from src.training.demo import demo_partition, technical_cases
 from src.training.metrics import REVIEW
 from src.training.nested import maximum_flow_calls, run_nested
 from src.training.partition import Case, nested_folds
 from src.utils.config import PROJECT_ROOT
 from src.utils.errors import AnalyticsError
-from src.utils.langflow import LangflowConformance, graph_digest
+from src.utils.langflow import LangflowConformance, cloud_node, graph_digest
 
 
 @pytest.fixture
@@ -176,6 +176,67 @@ def test_final_cloud_evaluation_uses_effective_provider_and_keeps_errors_separat
     assert [kind for kind, _ in events].count("fallo_tecnico_cloud") == 1
 
 
+def test_final_isolated_providers_use_the_same_protected_cases_and_require_provenance(cloud_lab):
+    settings, operational, _, _, _ = cloud_lab
+    graph = json.loads((PROJECT_ROOT / settings.flow_validation.export_file).read_text(encoding="utf-8-sig"))["data"]
+    node_id = cloud_node(graph)["id"]
+    models = {"groq": settings.flow_validation.expected_groq_model, "gemini": settings.flow_validation.expected_gemini_model}
+    requests = []
+    reject = False
+    mismatch = False
+
+    def respond(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={"data": graph})
+        payload = json.loads(request.content)
+        assert set(payload["tweaks"]) == {node_id}
+        provider = payload["tweaks"][node_id]["evaluation_provider"]
+        requests.append((provider, payload["input_value"]))
+        if mismatch:
+            provider = "groq" if provider == "gemini" else "gemini"
+        model = models[provider]
+        attempt = {"provider": provider, "model": model,
+                   "outcome": "policy_rejected" if reject else "ok", "seconds": .5}
+        metadata = {"soc_provider": None if reject else provider, "soc_model": None if reject else model,
+                    "soc_evaluation_attempt": attempt}
+        answer = {"tipo": "phishing", "severidad": "media", "activo_afectado": None, "confianza": .95}
+        message = {"text": json.dumps(answer), "session_metadata": metadata}
+        return httpx.Response(200, json={"outputs": [{"outputs": [{"results": {"message": message}}]}]})
+
+    client = LangflowConformance(settings, operational, transport=httpx.MockTransport(respond))
+    case = Case(key=content_hash("case"), group=content_hash("group"), label="phishing", title="Correo",
+                description="Mensaje reenviado por analista@example.test para revisión.")
+    cases = (case, *(case.model_copy(update={"key": content_hash(f"case-{i}")}) for i in (1, 2)))
+    dataset = EvaluationSet(cases, "tipo", "sintetico", "seal", "fixture", None, ("phishing", "malware"))
+    base = prompt_versions(settings)["vigente"]
+    config = {"prompt": base.id, "prompt_sha256": base.sha256, "threshold": .75}
+    artifact = {"configured_models": models, "graph_sha256": graph_digest(graph)}
+    evaluators = {}
+    identities = set()
+    for provider in models:
+        selection = FinalSelection("fixture", f"langflow_{provider}", config, artifact, "hash", None)
+        identities.add(selection.identity("tipo"))
+        params, quote = cloud_options(selection, settings, 3, Decimal("1"), True)
+        cloud = CloudEvaluation(selection, dataset, settings, params, lambda: None, lambda *_a, **_k: None, client)
+        evaluators[provider] = cloud
+        result = cloud.predict(case)
+        assert (result.key, result.predicted, result.provider, result.attempt_outcome) == (case.key, case.label, provider, "ok")
+        assert operations((result,), quote, provider=provider)["provider_latency"][provider]["p95_s"] == .5
+    assert len(identities) == 2
+    assert requests[0][1] == requests[1][1] and "analista@example.test" not in requests[0][1]
+    reject = True
+    protective = evaluators["gemini"].predict(case)
+    measure = operations((protective,), quote, provider="gemini")
+    assert protective.review and protective.review_reason == "rechazo_politica_proveedor"
+    assert protective.provider is None and not protective.technical_failure
+    assert measure["isolated_attempts"]["outcomes"] == {"policy_rejected": 1}
+    assert measure["provider_latency"]["gemini"]["p50_s"] == .5
+    mismatch = True
+    with pytest.raises(AnalyticsError, match="proveedor solicitado"):
+        evaluators["gemini"].predict(case)
+    assert [provider for provider, _ in requests] == ["groq", "gemini", "gemini", "gemini"]
+
+
 def test_advanced_optuna_reuses_the_cloud_adapter_and_cache_without_production_tweaks(cloud_lab):
     from src.optimization.search import ConfiguredSearch
     from src.optimization.contracts import SearchOptions
@@ -202,3 +263,35 @@ def test_advanced_optuna_reuses_the_cloud_adapter_and_cache_without_production_t
     assert second["consumption"]["new_flow_calls"] == 0 and second["consumption"]["new_observed_cost_usd"] == 0
     assert "prueba@example.test" not in str(records) and all("tweaks" not in record for record in records)
     assert base.options == (("vigente", .65), ("vigente", .75))
+
+
+def test_validation_thresholds_split_critical_misses_and_referrals():
+    refs = ["critica", "critica", "critica", "media"]
+    predictions = [Prediction("critica", .75), Prediction("media", .7),
+                   Prediction(None, None, review="rechazo_politica_proveedor"), Prediction("media", .85)]
+    low, default, high = severity_thresholds(refs, predictions, ("critica", "media"), (.85, .75, .65))
+    assert (low["automatic"], default["automatic"], high["automatic"]) == (3, 2, 1)
+    assert (low["critical_automatic_lower"], default["critical_automatic_lower"], high["critical_automatic_lower"]) == (1, 0, 0)
+    assert (low["critical_review"], default["critical_review"], high["critical_review"]) == (1, 2, 3)
+    assert (low["critical_fnr"], default["critical_fnr"], high["critical_fnr"]) == (2 / 3, 2 / 3, 1.)
+
+
+def test_independent_validation_reuses_responses_to_measure_all_thresholds(cloud_lab):
+    from src.reports.training_presentation import threshold_table
+
+    settings, operational, client, records, _ = cloud_lab
+    options = CloudParameters(prompts=("vigente",), thresholds=(.75,), budget_usd=Decimal("1"), approve=True)
+    search = CloudSearch(settings, options, "severidad", ("critica", "media"), settings.seed, 2, operational, client,
+                         lambda: None, lambda *_args, **_kwargs: None)
+    prompt = search.prompts["vigente"]
+    cases = tuple(Case(key=content_hash(["case", i]), group=content_hash(["group", i]), title=title,
+                       description="Se recibió un aviso institucional con una cuenta afectada.", label=label)
+                  for i, (title, label) in enumerate((("Aviso dudoso", "critica"), ("Correo institucional", "media"))))
+    config = {"prompt": prompt.id, "prompt_sha256": prompt.sha256, "threshold": .75}
+    result = search.evaluate((), cases, config, "selection", lambda: None)
+    assert len(records) == result["flow_calls"] == len(cases)
+    rows, guide = threshold_table({**result, "configuration": config})
+    assert [row["Umbral"] for row in rows] == [.65, .75, .85]
+    assert rows[0]["Críticos con severidad inferior automática"] == 1
+    assert rows[1]["Críticos a revisión"] == 1 and rows[1]["FNR crítica"] == 1.
+    assert "sin llamadas adicionales" in guide.finding

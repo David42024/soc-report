@@ -12,7 +12,7 @@ import pytest
 from src.inference.robustness import archived_metric_rows, lexical_coverage, matching_evaluations, statistical_applicability
 from src.inference.telemetry import CloudTrace, elapsed, observed_metrics, percentiles, valid_trace
 from src.reports.figures import export_png
-from src.reports.inference_presentation import latency_figure, metrics_table
+from src.reports.inference_presentation import latency_figure, metrics_table, route_latency_table
 from src.utils.config import PROJECT_ROOT
 from src.utils.errors import AnalyticsError
 
@@ -81,6 +81,46 @@ def test_metrics_separate_demo_missing_trace_gemini_and_safe_fallback():
     assert result["target_comparison"] == "p95_observado_inferior_a_meta"
 
 
+def test_route_timings_and_critical_referrals_have_separate_denominators():
+    retry = trace("gemini")
+    retry["attempts"][-1].update(outcome="http_error", http_status=503)
+    retry["attempts"].append({"provider": "gemini", "model": "backup", "outcome": "ok", "seconds": 3.})
+    result = observed_metrics([
+        row(1, input={"trace": trace()}, human_severity="critica", assigned_at="2026-11-11T00:00:03+00:00"),
+        row(2, input={"trace": trace("gemini")}, human_severity="critica", review="confianza_baja",
+            assigned_at="2026-11-11T00:00:02.500+00:00", notified_at=None),
+        row(3, input={"trace": retry}, human_severity="critica", severidad="critica"),
+        row(4, input={"trace": trace("gemini", "protective")}, origin="fallback", human_severity="critica"),
+        row(5, demo=True, input={"trace": retry}),
+    ], 20, 10)
+    latency = result["latency"]
+    assert latency["routes"]["groq_directo"]["end_to_end"]["n"] == 1
+    assert latency["routes"]["groq_directo"]["routing"]["p50_s"] == 1.
+    assert latency["routes"]["groq_directo"]["notification"]["p95_s"] == 1.
+    assert latency["routes"]["gemini_respaldo"]["reports"] == 1
+    assert latency["routes"]["gemini_respaldo"]["end_to_end"]["n"] == 0
+    assert latency["routes"]["gemini_respaldo"]["routing"]["p50_s"] == .5
+    assert latency["routes"]["gemini_respaldo"]["notification"]["n"] == 0
+    assert latency["routes"]["gemini_reintento"]["classification"]["p95_s"] == 2.
+    assert latency["routes"]["salida_protectora"]["reports"] == 1
+    assert latency["gemini_retry"] == {"n": 1, "p50_s": 3., "p95_s": 3.}
+    assert result["critical_review"] == 2 and result["critical_automatic"] == 2
+    assert result["critical_automatic_lower"] == 1 and result["critical_fnr_including_review"] == .75
+    rows, _ = route_latency_table(result)
+    assert rows[-1]["Tramo"] == "Solo segundo intento Gemini" and rows[-1]["p50 (s)"] == 3.
+
+
+def test_unnotified_reports_at_the_deadline_count_as_observed_failures():
+    at_ten = "2026-11-11T00:00:10+00:00"
+    result = observed_metrics([row(1), row(2, notified_at=at_ten), row(3, notified_at=None),
+        row(4, received_at="2026-11-11T00:00:02+00:00", notified_at=None), row(5, received_at="sin fecha"),
+        row(6, demo=True, notified_at=None)], 20, 10, as_of=at_ten)
+    assert result["notification_deadline"] == {
+        "as_of": at_ten, "objective_seconds": 10, "timely": 1, "late": 1, "overdue_unnotified": 1,
+        "waiting": 1, "invalid_timing": 1, "decided": 3, "timely_fraction": 1 / 3}
+    assert result["latency"]["end_to_end"]["n"] == 2
+
+
 def test_reference_gates_require_exact_human_evidence_and_do_not_use_synthetic_metrics(settings):
     snapshot = {"input": {"provider": "groq", "model": "effective-model", "prompt_sha256": "c" * 64},
                 "routing": {"configuration": {"umbral": .75}}}
@@ -108,7 +148,7 @@ def test_reference_gates_require_exact_human_evidence_and_do_not_use_synthetic_m
 def test_latency_chart_interpretations_and_export_are_verifiable(settings):
     data = observed_metrics([row()], 20, 10)
     rows, guide = metrics_table(data)
-    assert len(rows) == 4 and "1 reportes" in guide.finding and guide.limitations
+    assert len(rows) == 6 and "1 reportes" in guide.finding and guide.limitations
     figure, guide = latency_figure(data, settings.figures, settings.reporting)
     assert figure.axes[0].get_ylabel() == "Duración (s)" and figure.axes[0].get_legend()
     with Image.open(BytesIO(export_png(figure, settings.figures))) as image:

@@ -14,13 +14,15 @@ from src.inference.experimental import CloudParameters
 from src.reports.figures import export_png
 from src.reports.presentation import TableGuide
 from src.reports.training_presentation import (
-    external_table, fold_plot, log_table, partition_table, readiness_table, stability_plot, summary_table, trial_plot, validation_table,
+    external_table, fold_plot, log_table, partition_table, readiness_table, stability_plot, summary_table, threshold_table,
+    trial_plot, validation_table,
 )
 from src.training.local import FAMILY_NAMES
 from src.training.runs import JobSpec
 from src.training.settings import LocalParameters
 from src.utils.errors import AnalyticsError
-from src.utils.streamlit_runtime import get_runtime, poll_task, render_guide, render_table, require_session, start_task
+from src.utils.streamlit_runtime import (get_runtime, poll_task, render_guide, render_reproducibility, render_table,
+                                         require_session, start_task)
 
 runtime = get_runtime()
 st.title("Experimentación SOC")
@@ -149,7 +151,13 @@ def dataset_selection(mode: str, manifests: list[dict]) -> tuple[str, str, str |
     if not manifests:
         st.info("Publica un manifiesto desde Datos del SOC para consultar la disponibilidad de referencias.")
         return source, target, None, False
-    version = st.selectbox("Versión del manifiesto", [row["Versión"] for row in manifests], key="exp_version")
+    # Real manifests first (newest first within each group); synthetic demos stay selectable but labeled.
+    ordered = sorted(manifests, key=lambda row: row.get("Naturaleza") == "Sintética")
+    nature = {row["Versión"]: row.get("Naturaleza", "") for row in ordered}
+    version = st.selectbox("Versión del manifiesto", list(nature), key="exp_version",
+                           format_func=lambda value: f"{value} · {nature[value]}" if nature[value] else value)
+    if nature[version] == "Sintética":
+        st.caption("Manifiesto de demostración sintética: no contiene referencias humanas reales.")
     scope = version, target
     if st.session_state.get("exp_status_scope") != scope and "exp_status" not in st.session_state:
         st.session_state["exp_status_scope"] = scope
@@ -213,6 +221,7 @@ def job_form(mode: str, manifests: list[dict]) -> None:
 def results_view(result: dict) -> None:
     if result["partition"]["source"] == "sintetico":
         st.info("Resultados de una prueba técnica sintética de clasificación de tipo.")
+    render_reproducibility(result)
     render_table(*summary_table(result))
     chart(fold_plot(result, runtime.settings.figures), "f1_externo")
     chart(fold_plot(result, runtime.settings.figures, seconds=True), "duracion_folds")
@@ -225,8 +234,11 @@ def results_view(result: dict) -> None:
     chart(trial_plot(fold, runtime.settings.figures), "trials")
     chart(stability_plot(family, runtime.settings.figures), "estabilidad")
     render_table(*validation_table(family))
+    winner = family["validation_selection"]["winner"]
+    if winner.get("threshold_sweep"):
+        render_table(*threshold_table(winner))
     with st.expander("Configuración seleccionada y huellas"):
-        st.json({"configuración": family["validation_selection"]["winner"]["configuration"],
+        st.json({"configuración": winner["configuration"],
                  "artefacto": family["artifact"], "partición_sha256": result["partition_sha256"],
                  "evaluaciones_de_prueba": result["test_evaluations"]}, expanded=False)
     st.download_button("Descargar informe de ejecución", json.dumps(result, ensure_ascii=False, indent=2).encode(),
@@ -301,8 +313,73 @@ catalog = st.session_state.get("exp_list_result")
 if catalog is None:
     st.stop()
 
-mode = st.radio("Modalidad", ("academico", "langflow"), horizontal=True, key="exp_mode",
-                format_func=lambda value: "Modelos académicos" if value == "academico" else "Inferencia experimental con LangFlow")
+MODES = {"academico": "Modelos académicos", "langflow": "Inferencia experimental con LangFlow",
+         "benchmark": "Benchmark externo EuRepoC"}
+mode = st.radio("Modalidad", tuple(MODES), horizontal=True, key="exp_mode", format_func=MODES.get)
+
+
+def benchmark_view() -> None:
+    """Run and inspect the public EuRepoC benchmark with the Phase 2 protocol."""
+    from src.benchmark.presentation import classes_table, results_table, runs_table
+    from src.benchmark.runner import BenchmarkWorkspace, figure_png
+
+    bench = BenchmarkWorkspace(runtime.settings, runtime.api)
+    st.caption("Datos públicos reales de EuRepoC 1.3.2 con su taxonomía nativa. Usa el mismo protocolo 5×3 y una única medición "
+               "en su Prueba propia. No mide el triaje SOC, no usa la reserva sellada y no llama a proveedores cloud.")
+    for key, message in (("bench_list", "Consultando corridas del benchmark…"), ("bench_read", "Verificando el resultado…"),
+                         ("bench_start", "Ejecutando el benchmark (unos 2 minutos)…")):
+        poll_task(runtime, key, message)
+        if error := st.session_state.get(key + "_error"):
+            st.error(error)
+    if session.user.can("write"):
+        with st.form("bench_form"):
+            first, second = st.columns(2)
+            seed = first.number_input("Semilla", 0, 2**32 - 1, runtime.settings.seed, key="bench_seed")
+            trials = second.number_input("Trials por fold externo", 1, policy.max_trials_per_fold, policy.default_trials_per_fold, key="bench_trials")
+            submitted = st.form_submit_button("Ejecutar benchmark", type="primary", disabled="bench_start" in st.session_state)
+        if submitted:
+            launch("bench_start", bench.start, token, int(seed), int(trials))
+    if finished := st.session_state.pop("bench_start_result", None):
+        st.session_state["bench_selected"] = finished["run_id"]
+        st.session_state.pop("bench_list_result", None)
+    if "bench_list_result" not in st.session_state and "bench_list" not in st.session_state and "bench_list_error" not in st.session_state:
+        launch("bench_list", bench.list, token)
+    runs = st.session_state.get("bench_list_result")
+    if runs is None:
+        return
+    if not runs:
+        st.info("Aún no hay corridas del benchmark. También puedes ejecutarlo con python -m scripts.soc_benchmark_eurepoc.")
+        return
+    render_table(*runs_table(runs))
+    ids = [row["run_id"] for row in runs]
+    selected = st.session_state.get("bench_selected")
+    run_id = st.selectbox("Corrida", ids, index=ids.index(selected) if selected in ids else 0, key="bench_run")
+    if st.session_state.get("bench_read_scope") != run_id and "bench_read" not in st.session_state:
+        st.session_state["bench_read_scope"] = run_id
+        st.session_state.pop("bench_read_result", None)
+        launch("bench_read", bench.read, token, run_id)
+    result = st.session_state.get("bench_read_result")
+    if not result or result["run_id"] != run_id:
+        return
+    render_reproducibility(result)
+    render_table(*results_table(result))
+    render_table(*classes_table(result))
+    png = figure_png(result, runtime.settings)
+    st.image(png, caption="F1 macro por fold externo (arriba) y matrices de confusión en Prueba (abajo).")
+    left, right = st.columns(2)
+    left.download_button("Descargar PNG a 600 DPI", png, file_name=f"benchmark-eurepoc-{run_id}.png", mime="image/png",
+                         key="bench_png", on_click="ignore")
+    right.download_button("Descargar result.json", json.dumps(result, ensure_ascii=False, indent=2).encode(),
+                          file_name=f"benchmark-eurepoc-{run_id}.json", mime="application/json", key="bench_json", on_click="ignore")
+    with st.expander("Datos, exclusiones y huellas"):
+        st.json({"dataset": result["dataset"], "contraste_pareado": result["final"]["paired"],
+                 "configuraciones": {family: data["validation_selection"]["winner"]["configuration"] for family, data in result["families"].items()},
+                 "entorno": result["environment"], "content_sha256": result["content_sha256"]}, expanded=False)
+
+
+if mode == "benchmark":
+    benchmark_view()
+    st.stop()
 if session.user.can("write"):
     job_form(mode, catalog["manifests"])
 else:

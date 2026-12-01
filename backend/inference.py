@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException
 from src.inference.telemetry import observed_metrics
 from src.utils.config import load_config
 from src.utils.errors import AnalyticsError
+from .db import utc_now
 
 
 def install_inference(app, db, security) -> None:
@@ -21,12 +22,14 @@ def install_inference(app, db, security) -> None:
             raise HTTPException(503, "La configuración analítica de inferencia no está disponible.") from None
         with db.session() as execute:
             data = list(execute("""SELECT COUNT(*) OVER() AS total,r.id,r.tipo,r.severidad,r.activo_afectado,r.origen,r.titulo,
-                r.motivo_revision,r.recibido_at,r.clasificado_at,n.ocurrido_at AS notificado_at,
+                r.motivo_revision,r.recibido_at,r.clasificado_at,a.asignado_at,n.ocurrido_at AS notificado_at,
                 i.payload,i.sha256,v.severidad AS human_severity
                 FROM reports r LEFT JOIN report_ai_inputs i ON i.report_id=r.id
+                LEFT JOIN assignments a ON a.report_id=r.id
                 LEFT JOIN bitacora n ON n.report_id=r.id AND n.accion='notificacion'
                 LEFT JOIN report_reviews v ON v.report_id=r.id
                 ORDER BY r.recibido_at DESC,r.id DESC LIMIT %s""", (policy.max_metric_records,)))
+        observed_at = utc_now()
         rows = []
         for record in data:
             captured = None
@@ -45,10 +48,11 @@ def install_inference(app, db, security) -> None:
                          "demo": record["origen"] == "demo" or record["titulo"].startswith("[DEMO]"),
                          "input": captured, "human_severity": record["human_severity"],
                          "received_at": record["recibido_at"], "classified_at": record["clasificado_at"],
+                         "assigned_at": record["asignado_at"],
                          "notified_at": record["notificado_at"]})
         with db.session(write=True) as execute:
             db.access_event(execute, principal, "consultar_indicadores_inferencia", "analitica/inferencia", "operation", 200)
         total = data[0]["total"] if data else 0
-        return {**observed_metrics(rows, policy.latency_min_observations, policy.target_p95_seconds),
+        return {**observed_metrics(rows, policy.latency_min_observations, policy.target_p95_seconds, as_of=observed_at),
                 "total_registered": total, "bounded_to_latest": policy.max_metric_records,
                 "truncated": total > len(rows)}

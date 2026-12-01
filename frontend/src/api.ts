@@ -45,6 +45,11 @@ export function nextDeadline(report: Report) {
   if (report.resuelto_at) return null;
   return report.respondido_at ? report.vence_resolucion_at : report.vence_respuesta_at;
 }
+/** Empty when FastAPI serves the React build; the API's public URL when the frontend is hosted apart. */
+export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+export function apiUrl(path: string) {
+  return path.startsWith("/") ? API_BASE + path : path;
+}
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -52,7 +57,7 @@ export async function request<T>(path: string, token = "", options: RequestInit 
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body) headers.set("Content-Type", "application/json");
-  const response = await fetch(path, { ...options, headers, cache: "no-store" });
+  const response = await fetch(apiUrl(path), { ...options, headers, cache: "no-store" });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
     throw new ApiError(response.status, typeof data.detail === "string" ? data.detail : data.detail?.[0]?.msg || `HTTP ${response.status}`);
@@ -64,7 +69,7 @@ export function readPreference(key: string, fallback: string) {
 }
 
 export async function downloadFile(path: string, token: string, filename: string) {
-  const response = await fetch(path, { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+  const response = await fetch(apiUrl(path), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new ApiError(response.status, typeof error.detail === "string" ? error.detail : "HTTP " + response.status);

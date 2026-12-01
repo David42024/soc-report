@@ -31,10 +31,14 @@ class SocCloudModel(Component):
         SecretStrInput(name="gemini_api_key", display_name="Clave Gemini", required=True),
         StrInput(name="groq_model", display_name="Modelo Groq", value="openai/gpt-oss-20b", advanced=True),
         StrInput(name="gemini_model", display_name="Modelo Gemini", value="gemini-3-flash-preview", advanced=True),
+        StrInput(name="evaluation_provider", display_name="Proveedor de evaluación", value="", advanced=True),
     ]
     outputs = [Output(name="text_output", display_name="Clasificación", method="classify")]
 
     async def classify(self) -> Message:
+        evaluation_provider = getattr(self, "evaluation_provider", "") or ""
+        if evaluation_provider not in ("", "groq", "gemini"):
+            raise ValueError("Proveedor de evaluación inválido.")
         # One protected copy is shared by both providers and every retry. This
         # also protects direct LangFlow runs that did not pass through FastAPI.
         # Protection happens before entering the provider fallback block.
@@ -44,6 +48,8 @@ class SocCloudModel(Component):
         ], known_secrets=(secret_value_to_str(self.groq_api_key), secret_value_to_str(self.gemini_api_key)))
         attempts = []
         async with httpx.AsyncClient(timeout=25, trust_env=False) as client:
+            if evaluation_provider:
+                return await self._evaluate_provider(client, evaluation_provider, messages, privacy, attempts)
             try:
                 result = await self._attempt(client, "groq", messages, attempts)
             except ProviderPolicyError:
@@ -71,6 +77,20 @@ class SocCloudModel(Component):
                     return self._protected_response(messages, privacy, attempts, "proveedores_no_disponibles")
         self.status = "Gemini"
         return self._response(result, "gemini", self.gemini_model, messages, privacy, attempts)
+
+    async def _evaluate_provider(self, client: httpx.AsyncClient, provider: str, messages: list[dict],
+                                 privacy: dict, attempts: list[ProviderAttempt]) -> Message:
+        """Run one attempt on the designated provider using the shared protected input."""
+        try:
+            result = await self._attempt(client, provider, messages, attempts)
+        except (httpx.HTTPError, ValueError):
+            result = {"text": json.dumps({"tipo": "otro", "severidad": "media",
+                                          "activo_afectado": None, "confianza": 0.0}), "response_model": None}
+        attempt = attempts[0]
+        answered = attempt.outcome == "ok"
+        self.status = provider.capitalize() if answered else "Revisión humana"
+        return self._message(result, provider if answered else None, attempt.model if answered else None,
+                             messages, privacy, attempt.seconds, {"soc_evaluation_attempt": attempt.model_dump()})
 
     async def _attempt(self, client: httpx.AsyncClient, provider: str, messages: list[dict],
                        attempts: list[ProviderAttempt]) -> dict:
@@ -114,16 +134,20 @@ class SocCloudModel(Component):
     def _response(self, reply: dict, provider: str | None, model: str | None, messages: list[dict],
                   privacy: dict, attempts: list[ProviderAttempt], reason: str | None = None) -> Message:
         """Attach protected observable context outside the classification JSON."""
-        user = messages[1]["content"]
         trace = CloudTrace(outcome="protective" if reason else "classified", attempts=attempts,
                            technical_fallback=any(item.provider == "gemini" for item in attempts), review_reason=reason)
+        return self._message(reply, provider, model, messages, privacy,
+                             attempts[-1].seconds if provider else None, {"soc_trace": trace.model_dump()})
+
+    def _message(self, reply: dict, provider: str | None, model: str | None, messages: list[dict],
+                 privacy: dict, provider_seconds: float | None, provenance: dict) -> Message:
+        user = messages[1]["content"]
         return Message(text=reply["text"], session_metadata={
             "soc_provider": provider, "soc_model": reply["response_model"] or model, "soc_privacy": privacy,
             "soc_model_scope": "response" if reply["response_model"] else "requested",
             "soc_prompt_sha256": sha256(messages[0]["content"].encode("utf-8")).hexdigest(),
             "soc_input_sha256": sha256(user.encode("utf-8")).hexdigest(), "soc_input_text": user,
-            "soc_trace": trace.model_dump(),
-            "soc_provider_seconds": attempts[-1].seconds if provider else None,
+            "soc_provider_seconds": provider_seconds, **provenance,
         })
 
     def _protected_response(self, messages: list[dict], privacy: dict, attempts: list[ProviderAttempt], reason: str) -> Message:

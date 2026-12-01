@@ -19,6 +19,7 @@ from src.reports.presentation import TableGuide
 from src.training.experiments import RunRegistry
 from src.utils.config import AnalyticsSettings, load_config
 from src.utils.errors import AnalyticsError
+from src.utils.i18n import tr
 from src.utils.logging import configure_logging
 from src.utils.reproducibility import seed_everything
 from src.utils.tasks import TaskRunner
@@ -144,46 +145,46 @@ def clear_private_state() -> None:
 def render_account(runtime: Runtime) -> None:
     """Use the operational login and TOTP flow without saving passwords."""
     with st.sidebar:
-        st.caption("Sesión del sistema SOC")
+        st.caption(tr("Sesión del sistema SOC", "SOC system session"))
         if "auth_login_result" in st.session_state:
             st.session_state["auth_session"] = st.session_state.pop("auth_login_result")
         session = st.session_state.get("auth_session")
         if session:
             st.write(f"{session.user.username} · {session.user.role}")
-            if st.button("Cerrar sesión", key="logout"):
+            if st.button(tr("Cerrar sesión", "Sign out"), key="logout"):
                 token = session.token
                 clear_private_state()
                 start_task(runtime, "logout_task", runtime.api.logout, token)
                 st.rerun()
         else:
-            st.caption("Accede con tu cuenta y permisos actuales.")
+            st.caption(tr("Accede con tu cuenta y permisos actuales.", "Sign in with your current account and permissions."))
             with st.form("soc_login", clear_on_submit=True):
-                username = st.text_input("Usuario", max_chars=80)
-                password = st.text_input("Contraseña", type="password", max_chars=128)
-                otp = st.text_input("Segundo factor, si está activo", type="password", max_chars=48)
-                submitted = st.form_submit_button("Iniciar sesión", disabled="auth_login" in st.session_state)
+                username = st.text_input(tr("Usuario", "Username"), max_chars=80)
+                password = st.text_input(tr("Contraseña", "Password"), type="password", max_chars=128)
+                otp = st.text_input(tr("Segundo factor, si está activo", "Second factor, if enabled"), type="password", max_chars=48)
+                submitted = st.form_submit_button(tr("Iniciar sesión", "Sign in"), disabled="auth_login" in st.session_state)
             if submitted:
                 if not username.strip() or not password:
-                    st.warning("Introduce usuario y contraseña.")
+                    st.warning(tr("Introduce usuario y contraseña.", "Enter your username and password."))
                 else:
                     start_task(runtime, "auth_login", runtime.api.login, username.strip(), SecretStr(password), SecretStr(otp))
             if st.session_state.get("auth_login_error"):
                 st.error(st.session_state["auth_login_error"])
-        poll_task(runtime, "auth_login", "Validando la sesión con FastAPI…")
-        poll_task(runtime, "logout_task", "Cerrando la sesión en FastAPI…")
+        poll_task(runtime, "auth_login", tr("Validando la sesión con FastAPI…", "Validating the session with FastAPI…"))
+        poll_task(runtime, "logout_task", tr("Cerrando la sesión en FastAPI…", "Signing out in FastAPI…"))
         if st.session_state.pop("logout_task_error", None):
-            st.warning("La sesión local se cerró. No se pudo confirmar su revocación en FastAPI.")
+            st.warning(tr("La sesión local se cerró. No se pudo confirmar su revocación en FastAPI.", "The local session was closed. Its revocation in FastAPI could not be confirmed."))
 
 
 def require_session(runtime: Runtime, permission: str = "read") -> Session | None:
     """Gate local views using backend identity, expiry and the shared RBAC matrix."""
     session = st.session_state.get("auth_session")
     if session is None:
-        st.info("Inicia sesión en la barra lateral para consultar esta página.")
+        st.info(tr("Inicia sesión en la barra lateral para consultar esta página.", "Sign in from the sidebar to view this page."))
         return None
     if session.expires_at <= datetime.now(timezone.utc):
         clear_private_state()
-        st.warning("La sesión expiró. Inicia sesión nuevamente.")
+        st.warning(tr("La sesión expiró. Inicia sesión nuevamente.", "The session expired. Sign in again."))
         return None
     if monotonic() - session.checked_at >= runtime.settings.ui.session_check_seconds:
         # Finish this bounded check in the current script run. Stopping and
@@ -193,12 +194,12 @@ def require_session(runtime: Runtime, permission: str = "read") -> Session | Non
             user = runtime.api.me(session.token)
         except AnalyticsError:
             clear_private_state()
-            st.warning("No se pudo validar tu sesión. Inicia sesión nuevamente.")
+            st.warning(tr("No se pudo validar tu sesión. Inicia sesión nuevamente.", "Your session could not be validated. Sign in again."))
             return None
         session = session.model_copy(update={"user": user, "checked_at": monotonic()})
         st.session_state["auth_session"] = session
     if not session.user.can(permission):
-        st.warning("Tu rol no permite acceder a este módulo.")
+        st.warning(tr("Tu rol no permite acceder a este módulo.", "Your role cannot access this module."))
         return None
     return session
 
@@ -219,3 +220,14 @@ def render_guide(guide: TableGuide) -> None:
     st.markdown("**Cómo leerlo**\n\n" + guide.how_to_read)
     st.markdown("**Hallazgo clave**\n\n" + guide.finding)
     st.caption("**Limitaciones**\n\n" + guide.limitations)
+
+
+def render_reproducibility(result: dict) -> None:
+    """Show whether a completed run can be reproduced exactly from its request and seed."""
+    status = result.get("reproducibility")
+    if status is None:
+        st.caption("Corrida anterior al registro de reproducibilidad. Repite la solicitud con la misma semilla para comprobarla.")
+    elif status["deterministic"]:
+        st.success("Reproducible: la misma solicitud, semilla, datos y versiones producen el mismo resultado.")
+    else:
+        st.warning("Reproducibilidad no exacta. " + " ".join(status["reasons"]))

@@ -82,6 +82,35 @@ La batería de fórmulas usa modelos binarios y multiclase de ambas familias. Co
 
 El mapa conserva el texto protegido y la proyección de contribuciones sobre tokens. Las figuras exportadas tienen 600 DPI y sus guías de lectura, hallazgos y límites se conservan en la evidencia. Se cotejaron cuatro originales contra las huellas de Fase 3. [Mapa del caso](../runs/phase4/verification/mapa-caso-sintetico.html) · [Contribuciones](../runs/phase4/verification/contribuciones-caso-sintetico.png) · [Frecuencias](../runs/phase4/verification/terminos-validacion-sintetica.png) · [Evidencia técnica](../runs/phase4/verification/technical-evidence.json).
 
+## Estabilidad en incidentes públicos de EuRepoC
+
+Se verificaron las atribuciones de ambos modelos sobre 32 incidentes de Validación de EuRepoC. La muestra contenía 16 discrepancias entre modelos, ocho desaciertos compartidos y ocho aciertos compartidos. Se ordenó cada estrato por el identificador opaco y se limitó su tamaño antes de calcular las atribuciones. Los modelos se eligieron por F1 en Validación dentro de la [comparación de muestreadores](REPLICABILIDAD.md#comparación-de-muestreadores-sobre-eurepoc). El fondo SHAP se tomó de Desarrollo.
+
+| Modelo | Predicción conservada en variantes de formato | Jaccard medio de términos destacados | Residuo máximo de reconstrucción | Cambios al retirar el token principal |
+| --- | ---: | ---: | ---: | ---: |
+| Regresión logística | 64 de 64 | 1,000 | 4,72 × 10⁻¹⁶ | 13 de 32 |
+| SVM lineal | 64 de 64 | 1,000 | 4,44 × 10⁻¹⁶ | 12 de 32 |
+
+La comparación de formato usa mayúsculas y espacios. La retirada de un token con contribución positiva mide sensibilidad local. Los estratos fueron elegidos deliberadamente y carecen de un peso poblacional. La comprobación semántica por analistas queda pendiente. [Evidencia por caso, sin texto ni citas](../runs/benchmark/eurepoc-samplers/20261124T170726553291Z_3c116a8f8340/explainability-validation.json).
+
+Para la revisión por analistas, cada juez inspecciona el reporte protegido antes de conocer la referencia o la explicación de otro juez. Marca si el fragmento sustenta el campo predicho, si lo contradice o si la evidencia es insuficiente. Al revelar la salida del modelo, registra si los términos destacados permiten localizar evidencia relevante o un motivo del desacierto. La agregación requiere denominadores por campo, acuerdo entre revisores y adjudicación de discrepancias. Deben incluirse aciertos, desaciertos y casos críticos cuando existan referencias de severidad.
+
+Se prepararon 32 reportes de Validación de EuRepoC y 64 explicaciones SHAP para este procedimiento. En la primera etapa el analista recibe el texto protegido y propone la clase y sus fragmentos de evidencia. En la segunda juzga las explicaciones de las dos alternativas con la identidad de los modelos oculta. Se verificaron las huellas de los dos modelos y la coincidencia literal de cada cita con el texto mostrado. La protección modificó 29 textos. Al recalcular sobre esas entradas, cambió la predicción en seis reportes para regresión logística y en cinco para SVM. La revisión medirá las explicaciones de las entradas protegidas. Los juicios de ambos analistas siguen pendientes. [Etapa 1](../runs/benchmark/eurepoc-samplers/20261124T170726553291Z_3c116a8f8340/revision-independiente-shap/01-revision-sin-modelos.json) · [Etapa 2](../runs/benchmark/eurepoc-samplers/20261124T170726553291Z_3c116a8f8340/revision-independiente-shap/02-revision-explicaciones.json).
+
+El paquete adicional del piloto VCDB vincula los reportes protegidos recuperados de la base histórica con las ocho predicciones de Groq archivadas. Los criterios léxicos locales produjeron ocho citas literales en seis reportes. Se localizaron citas de tipo en 3/8, de severidad en 0/8 y de activo en 5/6 predicciones con activo. La base histórica carece de la entrada exacta remitida al proveedor. Estas citas provienen de la extracción local y su pertinencia requiere el juicio de los analistas. [Paquete de revisión de citas](../runs/validacion-caso06/20261111T182925Z/coordinacion/revision-independiente-citas-vcdb/02-revision-explicaciones.json).
+
+### Verificación y consolidación de las planillas
+
+Cada analista trabaja con su propia copia de ambas planillas. En la primera registra el identificador, la fecha de cierre UTC y el tipo propuesto con fragmentos literales `inicio`, `fin` exclusivo y `cita`. Puede usar `null` como tipo si la evidencia es insuficiente. Una vez guardado el archivo, copia su SHA-256 a `etapa_1_guardada_sha256` de la segunda planilla. En la segunda registra la utilidad de cada alternativa con `true` o `false` y marca cada cita como `sustenta`, `contradice` o `insuficiente`. Conserva las demás claves. El archivo `coordinacion.json` se mantiene con quien consolida los resultados.
+
+```powershell
+.venv/Scripts/python.exe -m scripts.soc_explanation_review check <carpeta-paquete>
+Get-FileHash -Algorithm SHA256 <planilla-etapa-uno-cerrada>
+.venv/Scripts/python.exe -m scripts.soc_explanation_review aggregate <carpeta-paquete> --review-a <carpeta-analista-a> --review-b <carpeta-analista-b> --output <acuerdo.json>
+```
+
+El resultado calcula acuerdo y κ de Cohen antes de adjudicar, con denominador por clase de decisión y por modelo o proveedor. Registra las discrepancias pendientes y las huellas de las planillas. Se pueden resolver con `--adjudication` y un archivo que asocie cada identificador pendiente con `adjudicador`, `finalizado_utc` y `decision`. El cierre exige un tercer identificador y una fecha posterior a ambas revisiones para cada discrepancia. La separación efectiva de los analistas durante la primera etapa corresponde a la coordinación. Los indicadores son descriptivos porque un reporte puede aportar varias citas.
+
 ## Aceptación y pendientes
 
 | Criterio | Estado | Evidencia y alcance |

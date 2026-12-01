@@ -284,7 +284,7 @@ def evaluate(directory, run_id, sample, eligible, mode, recovery):
 
 
 def check_prior_pilots(sample, directory):
-    if sample.stage != "holdout":
+    if sample.stage == "pilot":
         return
     for path in directory.glob("*/results.json"):
         inputs = json.loads(path.read_text(encoding="utf-8"))["inputs"]
@@ -326,6 +326,8 @@ def main():
             print(f"Manifiesto y exclusiones: {path}")
             return 0
         sample = ReviewedSet.model_validate_json(options.reviewed.read_text(encoding="utf-8-sig"))
+        if sample.review_schema_version != 1:
+            raise ValueError("Las referencias por campo se consumen desde Datos, Experimentación y Evaluación analítica.")
         validate_sample(sample, eligible)
         check_prior_pilots(sample, OUTPUT)
         directory = OUTPUT / options.run_id

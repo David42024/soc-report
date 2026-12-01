@@ -12,12 +12,11 @@ import streamlit as st
 
 from src.data.models import LABEL_NAMES
 from src.reports.evaluation_presentation import (
-    class_table, comparison_tables, confusion_figure, critical_table, curve_figure, interval, operation_table,
+    EVALUATION_FAMILY_NAMES, class_table, comparison_tables, confusion_figure, critical_table, curve_figure, interval, operation_table,
     overall_table, readiness_table,
 )
 from src.reports.figures import export_png
 from src.reports.presentation import TableGuide
-from src.training.local import FAMILY_NAMES
 from src.utils.streamlit_runtime import get_runtime, poll_task, render_guide, render_table, require_session, start_task
 
 runtime = get_runtime()
@@ -51,7 +50,7 @@ def download(report: dict, name: str, key: str) -> None:
 
 
 def status_table(records: list[dict]) -> None:
-    rows = [{"Evaluación": row["run_id"], "Modelo": FAMILY_NAMES[row["family"]], "Objetivo": LABEL_NAMES[row["target"]],
+    rows = [{"Evaluación": row["run_id"], "Modelo": EVALUATION_FAMILY_NAMES[row["family"]], "Objetivo": LABEL_NAMES[row["target"]],
              "Fase 2": row["phase2_run_id"], "Estado": row["status"], "Creada (UTC)": row["created_at"]} for row in records]
     complete = sum(row["Estado"] == "completa" for row in rows)
     render_table(rows, TableGuide("Registro versionado de evaluaciones", "Una fila por configuración y cohorte. Fechas UTC.",
@@ -71,7 +70,7 @@ def evaluation_form(selections: list[dict], source: str, readiness: dict) -> Non
         return
     options = {row["run_id"] + "|" + row["family"]: row for row in selections}
     chosen = st.selectbox("Configuración final de Fase 2", list(options),
-        format_func=lambda key: f"{FAMILY_NAMES[options[key]['family']]} · {LABEL_NAMES[options[key]['target']]} · {options[key]['run_id']}",
+        format_func=lambda key: f"{EVALUATION_FAMILY_NAMES[options[key]['family']]} · {LABEL_NAMES[options[key]['target']]} · {options[key]['run_id']}",
         key="eval_selection_" + source)
     selected = options[chosen]
     if st.button("Verificar configuración y sello", key="eval_prepare", disabled="eval_preview" in st.session_state):
@@ -84,6 +83,8 @@ def evaluation_form(selections: list[dict], source: str, readiness: dict) -> Non
     if preview["quote"] is not None:
         quote = preview["quote"]
         policy = runtime.settings.training.cloud
+        if selected["family"] in ("langflow_groq", "langflow_gemini"):
+            st.caption("Esta evaluación realiza un intento por caso con el proveedor seleccionado. El presupuesto conserva el techo del flujo.")
         st.write(f"Techo para {quote['planned_flow_calls']} solicitudes a LangFlow y {quote['max_provider_attempts']} intentos de proveedor.")
         st.caption(f"Estimación máxima declarada de USD {quote['reserved_usd']}. La salida no incluye facturación.")
         if Decimal(quote["reserved_usd"]) <= 0 or Decimal(quote["reserved_usd"]) > policy.max_run_budget_usd:
@@ -109,6 +110,10 @@ def results_view(report: dict) -> None:
         st.info("Resultados de prueba técnica sintética. Alcance de verificación del evaluador.")
     render_table(*overall_table(report))
     render_table(*class_table(report))
+    if report.get("reference_status"):
+        states = report["reference_status"]
+        st.caption(f"Referencias de la reserva con etiqueta para este objetivo · {states.get('etiquetado', 0)} de {sum(states.values())}. "
+                   f"Evidencia insuficiente · {states.get('insuficiente', 0)} · Ausencias explícitas · {states.get('ausente', 0)}.")
     if report["metrics"]["critical"] is not None:
         render_table(*critical_table(report))
     strata = report["metrics"]["strata"]
@@ -138,18 +143,21 @@ def results_view(report: dict) -> None:
             label = st.selectbox("Clase para curvas", available, key="eval_curve_class")
             for pr, name in ((False, "roc"), (True, "precision-recall")):
                 plot(*curve_figure(label, curves["classes"][label], runtime.settings.figures, pr=pr, synthetic=synthetic), name)
-    if report["family"] == "langflow":
+    if report["operations"]["budget"] is not None:
         render_table(*operation_table(report))
         operations = report["operations"]
         responses = [{"Proveedor": row["provider"], "Modelo": row["model"], "Respuestas (n)": row["n"]}
                      for row in operations["responses"]]
         render_table(responses, TableGuide("Proveedores observados en las respuestas",
             "Frecuencias en solicitudes. El modelo corresponde al proveedor observado y al grafo verificado.",
-            "Gemini observado cuenta una conmutación del flujo. Los motivos de revisión se muestran por separado.",
+            "El proveedor observado corresponde a la respuesta. Los motivos de revisión se muestran por separado.",
             f"Se observaron {operations['gemini_observed']} respuestas de Gemini y {operations['technical_failures']} fallos técnicos terminales.",
             "Los fallos internos sin telemetría y el costo parcial se mantienen como datos ausentes."))
         st.write(f"Errores de formato {operations['format_errors']} · errores de taxonomía {operations['taxonomy_errors']} · "
                  f"respuestas sin proveedor identificado {operations.get('responses_without_provider', 0)}")
+        if attempts := operations.get("isolated_attempts"):
+            st.caption(f"{attempts['observed']} intentos verificados de {attempts['provider'].capitalize()} · "
+                       f"{attempts['without_attempt_trace']} solicitudes sin traza · {attempts['no_flow_call']} casos sin solicitud.")
         with st.expander("Derivaciones y consumo"):
             st.json({key: operations[key] for key in ("review", "usage_observed", "input_tokens_observed",
                     "output_tokens_observed", "billed_observed", "cost_usd", "budget")}, expanded=False)
@@ -196,7 +204,8 @@ for key, message in (
     ("eval_export_task", "Preparando el informe de evaluación…"),
 ):
     poll_task(runtime, key, message)
-    if error := st.session_state.get(key + "_error"):
+    # The comparison error belongs to one selected result and is shown next to its button.
+    if key != "eval_compare" and (error := st.session_state.get(key + "_error")):
         st.error(error)
 
 if completed := st.session_state.pop("eval_execute_result", None):
@@ -230,18 +239,30 @@ if choices:
     if default in choices:
         st.session_state["eval_pick_" + source] = st.session_state.pop("eval_new_id")
     run_id = st.selectbox("Resultado publicado", identifiers, key="eval_pick_" + source,
-                         format_func=lambda key: f"{FAMILY_NAMES[choices[key]['family']]} · {key}")
+                         format_func=lambda key: f"{EVALUATION_FAMILY_NAMES[choices[key]['family']]} · {key}")
     if st.session_state.get("eval_result_scope") != run_id and "eval_result" not in st.session_state:
         st.session_state["eval_result_scope"] = run_id
         launch("eval_result", workspace.result, run_id, token)
     report = st.session_state.get("eval_result_result")
     if report and report["run_id"] == run_id:
         results_view(report)
-        if st.button("Comparar configuraciones de esta cohorte", key="eval_compare_button",
-                     disabled="eval_compare" in st.session_state):
-            launch("eval_compare", workspace.comparison, run_id, token)
+        selected = choices[run_id]
+        peers = sum(row.get("dataset_sha256") == selected.get("dataset_sha256") and row.get("target") == selected.get("target")
+                    for row in choices.values())
+        if peers >= 2:
+            if st.button("Comparar configuraciones de esta cohorte", key="eval_compare_button",
+                         disabled="eval_compare" in st.session_state):
+                st.session_state["eval_compare_scope"] = run_id
+                launch("eval_compare", workspace.comparison, run_id, token)
+            if st.session_state.get("eval_compare_scope") == run_id and (error := st.session_state.get("eval_compare_error")):
+                st.error(error)
+        else:
+            st.caption("La comparación pareada requiere al menos dos configuraciones evaluadas en la misma cohorte y objetivo.")
         comparison = st.session_state.get("eval_compare_result")
         if comparison and comparison["dataset_sha256"] == report["dataset_sha256"] and comparison["target"] == report["target"]:
+            for matched in comparison.get("four_model_sets", []):
+                st.caption(f"Comparación de los cuatro modelos con {matched['both_provider_attempts']} casos "
+                           "con intentos verificados en ambos proveedores.")
             for rows, guide in comparison_tables(comparison):
                 render_table(rows, guide)
             download(comparison, "comparacion", "eval_compare_download")

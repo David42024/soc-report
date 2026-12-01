@@ -18,9 +18,10 @@ from zipfile import BadZipFile, ZipFile
 from pydantic import SecretStr, ValidationError
 
 from backend.config import Settings
-from scripts.vcdb import ARCHIVE_HASH, DATASET, REVISION, ReviewedCase, ReviewedSet, canonical_text, index_archive, references, validate_sample
-from scripts.vcdb_review import Preparation, exposed, make_packet, verify_queue
+from scripts.vcdb import ARCHIVE_HASH, DATASET, REVISION, FieldDecision, ReviewedCase, ReviewedSet, canonical_text, index_archive, references, validate_sample
+from scripts.vcdb_review import Preparation, exposed, make_packet, packet_digest, source_key, verify_development_packet, verify_queue
 from src.data.catalog import DatasetCatalog, DatasetSpec
+from src.data.dates import csv_date, reception_date, vcdb_date
 from src.data.models import Annotation, DataInventory, DataRecord, DataSource, HoldoutState, SEVERITIES, TARGETS, TYPES, content_hash
 from src.utils.errors import DatasetError, ServiceError
 from src.utils.privacy import ALIAS, PrivacyError, RedactionSession, load_policy
@@ -149,6 +150,8 @@ def _protected(record: DataRecord, redactor: RedactionSession, limit: int) -> Da
                 safe = tuple(value for value in safe if not ALIAS.search(value))
             if safe:
                 result[field] = replace(annotation, values=safe)
+            elif annotation.status:
+                result[field] = replace(annotation, values=(), status="protegido" if annotation.values else annotation.status)
         return result
 
     title, description = protect(record.title), protect(record.description)
@@ -158,6 +161,9 @@ def _protected(record: DataRecord, redactor: RedactionSession, limit: int) -> Da
         links += ("grupo:" + content_hash(record.group.casefold()),)
     return replace(
         record, title=title, description=description, group=group, links=links,
+        original_text_characters=len(record.description) if record.description is not None else None,
+        text_changed_by_protection=(record.description != description
+                                    if record.description is not None and description is not None else None),
         text_sha256=canonical_text(record.description) if record.description else None,
         incident_id=protect(record.incident_id) or "ID protegido", origin=protect(record.origin) or "Origen protegido",
         reviewer=protect(record.reviewer), notes=protect(record.notes),
@@ -171,6 +177,10 @@ def _source(spec: DatasetSpec, **changes) -> DataSource:
     data = {"id": spec.id, "name": spec.name, "format": spec.kind, "location": spec.path or "FastAPI · PostgreSQL",
             "provenance": spec.provenance, "limitation": spec.limitation, "revision": spec.revision,
             "status": "disponible"}
+    if spec.sha256 and "sha256" in changes and changes["sha256"] != spec.sha256:
+        raise DatasetError("La huella SHA-256 de la fuente difiere de la fijada en el registro. "
+                           "Usa la instantánea original o actualiza el registro de forma documentada.")
+    data["verified_snapshot"] = bool(spec.sha256 and changes.get("sha256") == spec.sha256)
     data.update(changes)
     return DataSource(**data)
 
@@ -181,6 +191,9 @@ def _locator(identifier: object, seen: Counter, position: int) -> tuple[str, str
         return "fila", position, 0
     seen[identifier] += 1
     return "id", identifier, seen[identifier]
+
+
+PUBLIC_EDA_SOURCES = ("vcdb_original", "vcdb_index", "vcdb_pilot", "vcdb_assisted_review", "eurepoc")
 
 
 class SourceReader:
@@ -199,11 +212,35 @@ class SourceReader:
 
     def fingerprint(self) -> tuple[tuple[str, int, int], ...]:
         path = self.settings.path(self.settings.data.sealed_holdout_file)
+        development = self.catalog.sources.get("vcdb_development_review")
+        packet = self._development_packet_path(development) if development else None
         return self.catalog.fingerprint() + (
             ("__holdout__", *(stamp(path) if path.is_file() else (0, 0))),
             ("__analysis__", *stamp(self.settings.source_file)),
+            ("__development_packet__", *(stamp(packet) if packet is not None and packet.is_file() else (0, 0))),
         ) + tuple((item.relative_to(self.settings.root).as_posix(), *(stamp(item) if item.is_file() else (0, 0)))
                   for item in self._history_paths())
+
+    def _development_packet_path(self, spec: DatasetSpec) -> Path:
+        return self.settings.path(Path(spec.path).with_name("packet.json"))
+
+    def _verified_development(self, spec: DatasetSpec, document: dict, reserve: dict, eligible: dict,
+                              history: tuple[set[str], set[tuple[str, str]]] | None) -> ReviewedSet:
+        from scripts.soc_dataset import check_prior_pilots
+
+        if history is None:
+            raise DatasetError("La revisión de Desarrollo y Validación requiere el historial verificado de exposiciones.")
+        sample = ReviewedSet.model_validate(document)
+        packet_path = self._development_packet_path(spec)
+        with source_file(packet_path):
+            packet = self.catalog.read_manifest(packet_path)
+        verify_development_packet(sample, packet, reserve, eligible)
+        validate_sample(sample, eligible)
+        ids, urls = history
+        if any(case.source_id in ids or set(map(source_key, eligible[case.source_id]["source_urls"])) & urls for case in sample.cases):
+            raise DatasetError("Los candidatos abiertos comparten casos o fuentes con exposiciones históricas.")
+        check_prior_pilots(sample, self.settings.path(self.settings.data.sealed_holdout_file).parent)
+        return sample
 
     def _document(self, spec: DatasetSpec) -> tuple[dict, list, str]:
         path = self.settings.path(spec.path)
@@ -262,9 +299,12 @@ class SourceReader:
                 urls = references(raw) if isinstance(raw.get("reference"), str) else []
                 seen_in_pilot = member_id in exposed_ids or any(_reference_path(url) in exposed_urls for url in urls)
                 partition = "reservado" if member_id in reserved else "piloto" if seen_in_pilot else "sin_asignar"
+                timeline = raw.get("timeline")
+                incident_date = vcdb_date(timeline.get("incident")) if isinstance(timeline, dict) else None
                 record = _original(spec, (member.filename, index), raw, incident=raw.get("incident_id"), family="vcdb",
                     article_urls=urls, nature="real", partition=partition, origin="registro VERIS",
                     description=text_value(raw.get("summary")), group=campaign, labels=labels, issues=issues,
+                    dates={"inicio_incidente": incident_date} if incident_date else {},
                     pilot_exposure=seen_in_pilot,
                     categories={"security_incident": text_value(raw.get("security_incident")) or "Sin estado"})
                 links = (*record.links, "vcdb:" + content_hash(member_id))
@@ -277,8 +317,10 @@ class SourceReader:
                        notes=("Versiones VERIS observadas: " + ", ".join(f"{k} ({v})" for k, v in sorted(schema_versions.items())),)), members
 
     def _vcdb_rows(self, spec: DatasetSpec, document: dict, raw_rows: list, digest: str, members: dict[str, DataRecord],
-                   eligible: dict, reserved: set[str], exposed: set[str], protect) -> DataSource:
+                   eligible: dict, reserved: set[str], exposed: set[str], protect, *,
+                   development: ReviewedSet | None = None) -> DataSource:
         seen, records, columns = Counter(), [], set()
+        reviews = {case.source_id: case for case in development.cases} if development is not None else {}
         for position, raw in enumerate(raw_rows):
             row = raw if isinstance(raw, dict) else {}
             columns.update(row)
@@ -289,7 +331,12 @@ class SourceReader:
                 issues.append("vcdb_original_no_encontrado")
             labels, reviewer = {}, None
             partition = "reservado" if member_id in reserved else "piloto" if member_id in exposed else "sin_asignar"
-            if spec.id == "vcdb_pilot":
+            if development is not None:
+                case = reviews[member_id]
+                labels = {field: Annotation((value,), "desarrollo_revisado", len(case.reviews)) for field in TARGETS
+                          if (value := development.reference(case, field)) is not None}
+                reviewer = ", ".join(review.reviewer for review in case.reviews)
+            elif spec.id == "vcdb_pilot":
                 partition = "piloto"
                 valid_reviews = 0
                 try:
@@ -328,9 +375,42 @@ class SourceReader:
                 record = replace(record, links=record.links + ("vcdb:" + content_hash(member_id),))
             if parent and spec.id in ("vcdb_index", "vcdb_holdout_queue"):
                 record = replace(record, description=parent.description, text_sha256=parent.text_sha256,
+                                 dates=parent.dates, original_text_characters=parent.original_text_characters,
+                                 text_changed_by_protection=parent.text_changed_by_protection,
                                  base_sha256=content_hash([record.base_sha256, parent.base_sha256]))
             records.append(record)
         return _source(spec, sha256=digest, revision=REVISION, columns=tuple(sorted(columns)), records=tuple(records))
+
+    def _assisted(self, spec: DatasetSpec, document: dict, rows: list, digest: str,
+                  members: dict[str, DataRecord], reserved: set[str], protect) -> DataSource:
+        provenance = "revision_asistida_ia"
+        if (document.get("schema_version"), document.get("source"), document.get("revision"), document.get("provenance")) != (1, "VCDB", REVISION, provenance):
+            raise DatasetError("La revisión asistida no acredita su procedencia y revisión de origen.")
+        records, seen_ids, seen_cases = [], set(), set()
+        for row in rows:
+            identifier, case, stage = row["source_id"], row["case"], row["stage"]
+            parent = members.get(identifier)
+            if (not parent or identifier in reserved or identifier in seen_ids or case in seen_cases
+                    or stage not in ("desarrollo", "piloto_archivado") or set(row["fields"]) != set(TARGETS)):
+                raise DatasetError("La revisión asistida requiere incidentes de VCDB únicos y ajenos a la reserva.")
+            key = content_hash(identifier if stage == "desarrollo" else ["vcdb-pilot-native-03", identifier])
+            if row["source_key_sha256"] != key:
+                raise DatasetError("La revisión asistida difiere del identificador de su fuente.")
+            seen_ids.add(identifier)
+            seen_cases.add(case)
+            labels = {}
+            for field, payload in row["fields"].items():
+                decision = FieldDecision.model_validate(payload)
+                decision.validate_for(field, "", row["text"])
+                value = decision.normalized(field)
+                labels[field] = Annotation((value,) if value is not None else (), provenance, status=decision.status)
+            record = _original(spec, identifier, row, incident=identifier, family="vcdb", nature="real",
+                               partition="piloto" if stage == "piloto_archivado" else "desarrollo_asistido",
+                               origin=provenance, description=row["text"], dates=parent.dates, labels=labels,
+                               pilot_exposure=parent.pilot_exposure or stage == "piloto_archivado")
+            records.append(protect(replace(record, links=tuple(sorted(set((*record.links, *parent.links)))))))
+        return _source(spec, sha256=digest, columns=("case", "stage", "tipo", "severidad", "activo_afectado"),
+                       records=tuple(records))
 
     def _csv(self, spec: DatasetSpec, protect) -> DataSource:
         path = self.settings.path(spec.path)
@@ -401,6 +481,10 @@ class SourceReader:
             partition="sin_asignar", origin="registro EuRepoC", title=text_value(row.get("name")),
             description=text_value(row.get("description")), article_urls=references({"reference": text_value(row.get("source_url"))}),
             labels={"tipo_fuente": Annotation(tags, "fuente_externa")} if tags else {}, numbers=numbers,
+            dates={target: parsed for target, native in (("inicio_incidente", "start_date"), ("fin_incidente", "end_date"),
+                                                          ("actualizacion_fuente", "updated_at"),
+                                                          ("publicacion", "publication_date"))
+                   if (parsed := csv_date(row.get(native)))},
             categories={key: value for key in ("source_disclosure", "receiver_category") if (value := text_value(row.get(key)))},
             issues=issues)
 
@@ -452,10 +536,12 @@ class SourceReader:
             # Routing timestamps are fingerprinted for the source, but do not invalidate a text edit.
             context = {key: row.get(key) for key in ("id", "titulo", "descripcion", *TARGETS, "origen")}
             context["revision"] = revisions.get(report_id)
+            received = reception_date(row.get("recibido_at"))
             record = _original(spec, _locator(report_id, seen, position), context, incident=report_id,
                 family="operacional", nature="demo" if is_demo else "real", partition="demo" if is_demo else "sin_asignar",
                 origin=origin, title=title, description=text_value(row.get("descripcion")), labels=labels,
                 predictions=predictions, numbers=numbers, issues=issues, reviewer=reviewer, reviewed_at=reviewed_at,
+                dates={"recepcion_soc": received} if received else {},
                 review_state="revisado" if reviewer else "pendiente")
             records.append(protect(record))
         return _source(spec, sha256=content_hash({"reports": reports, "reviews": revisions}),
@@ -469,10 +555,13 @@ class SourceReader:
                                  lambda record: _protected(record, redactor, self.settings.data.max_text_characters))
 
     def _holdout(self, queue_document: dict, queue: set[str], preparation_document: dict, preparation: list,
-                 eligible: dict, history: tuple[set[str], set[tuple[str, str]]] | None) -> HoldoutState:
+                 eligible: dict, history: tuple[set[str], set[tuple[str, str]]] | None, *,
+                 read_seal: bool = True) -> HoldoutState:
         decisions = {row.get("source_id") for row in preparation if isinstance(row, dict)
                      and isinstance(row.get("source_id"), str) and row.get("disposition") in ("include", "exclude")}
         pending = len(queue - decisions)
+        if not read_seal:
+            return HoldoutState(len(queue), pending, "no consultado")
         path = self.settings.path(self.settings.data.sealed_holdout_file)
         if not path.is_file():
             return HoldoutState(len(queue), pending, "ausente")
@@ -484,20 +573,36 @@ class SourceReader:
                 validate_sample(sample, eligible)
                 if sample.stage != "holdout" or history is None:
                     raise ValueError
-                prepared = make_packet(queue_document, preparation_document, eligible, history=history)["cases"]
+                packet = make_packet(queue_document, preparation_document, eligible, history=history, rubric_sha256=sample.rubric_sha256)
+                if sample.review_schema_version == 2 and packet_digest(packet) != sample.packet_sha256:
+                    raise ValueError
+                prepared = packet["cases"]
                 if prepared.keys() != {case.source_id for case in sample.cases} or any(
                     any(getattr(case, field) != value for field, value in prepared[case.source_id].items())
                     for case in sample.cases
                 ):
                     raise ValueError
                 check_prior_pilots(sample, path.parent)
-            return HoldoutState(len(queue), pending, "validado_tipo", digest, len(sample.cases), True,
-                                dict(Counter(case.tipo for case in sample.cases)))
+            counts = sample.counts_by_target()
+            return HoldoutState(len(queue), pending, "validado_campos" if sample.review_schema_version == 2 else "validado_tipo",
+                                digest, len(sample.cases), bool(counts["tipo"]), counts["tipo"], sample.review_schema_version,
+                                counts, sample.statuses_by_target())
         except SOURCE_ERRORS:
             return HoldoutState(len(queue), pending, "inválido o pendiente de revisión", digest)
 
     def read(self, token: SecretStr) -> DataInventory:
         """Read all sources after authorization by the workspace and retain safe projections."""
+        return self._read(token)
+
+    def read_public(self) -> DataInventory:
+        """Read the repository's registered public datasets for local descriptive analysis."""
+        return self._read(None)
+
+    def _read(self, token: SecretStr | None) -> DataInventory:
+        specs = self.catalog.sources
+        if token is None:
+            auxiliary = ("vcdb_holdout_queue", "vcdb_holdout_preparation")
+            specs = {key: spec for key, spec in specs.items() if key in (*PUBLIC_EDA_SOURCES, *auxiliary)}
         before = self.fingerprint()
         try:
             policy = load_policy()
@@ -509,7 +614,7 @@ class SourceReader:
             return _protected(record, redactor, self.settings.data.max_text_characters)
 
         documents, sources = {}, {}
-        for spec in self.catalog.sources.values():
+        for spec in specs.values():
             if spec.kind in ("json_index", "json_cases"):
                 try:
                     documents[spec.id] = self._document(spec)
@@ -556,22 +661,31 @@ class SourceReader:
                 LOGGER.warning("Evidencia histórica VCDB no disponible (%s)", type(error).__name__)
                 historical, history_hashes = None, {}
         members = {}
-        for spec in self.catalog.sources.values():
+        for spec in specs.values():
             if spec.kind == "vcdb_archive":
                 try:
                     sources[spec.id], members = self._archive(spec, reserved, exposed_ids, exposed_urls, eligible, protect)
                 except SOURCE_ERRORS as error:
                     sources[spec.id] = self._unavailable(spec, error)
-        for spec in self.catalog.sources.values():
+        for spec in specs.values():
             if spec.id in sources:
                 continue
             try:
                 if spec.kind in ("json_cases", "json_index"):
                     doc, rows, digest = documents[spec.id]
-                    sources[spec.id] = self._vcdb_rows(spec, doc, rows, digest, members, eligible, reserved, exposed_ids, protect)
+                    if spec.id == "vcdb_assisted_review":
+                        sources[spec.id] = self._assisted(spec, doc, rows, digest, members, reserved, protect)
+                        continue
+                    development = None
+                    if spec.id == "vcdb_development_review":
+                        development = self._verified_development(spec, doc, queue_document, eligible, historical)
+                        if any(row.source_id not in members for row in development.cases):
+                            raise DatasetError("Los candidatos abiertos requieren el original VCDB comprobado en el inventario.")
+                    sources[spec.id] = self._vcdb_rows(spec, doc, rows, digest, members, eligible, reserved, exposed_ids, protect,
+                                                       development=development)
                 elif spec.kind == "csv":
                     sources[spec.id] = self._csv(spec, protect)
-                else:
+                elif token is not None:
                     sources[spec.id] = self._operational(spec, token, protect)
             except ServiceError as error:
                 if error.status_code in (401, 403):
@@ -579,10 +693,12 @@ class SourceReader:
                 sources[spec.id] = self._unavailable(spec, error)
             except SOURCE_ERRORS as error:
                 sources[spec.id] = self._unavailable(spec, error)
-        holdout = self._holdout(queue_document, queue, prep_document, preparation, eligible, historical)
+        holdout = self._holdout(queue_document, queue, prep_document, preparation, eligible, historical,
+                               read_seal=token is not None)
         if before != self.fingerprint() or policy.digest != load_policy().digest:
             raise DatasetError("Cambió una fuente o la política de privacidad. Actualiza el inventario.")
-        return DataInventory(tuple(sources[key] for key in self.catalog.sources), holdout, policy.digest, before, history_hashes)
+        selected = specs if token is not None else (key for key in specs if key in PUBLIC_EDA_SOURCES)
+        return DataInventory(tuple(sources[key] for key in selected), holdout, policy.digest, before, history_hashes)
 
     @staticmethod
     def _unavailable(spec: DatasetSpec, error: Exception) -> DataSource:

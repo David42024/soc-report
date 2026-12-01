@@ -27,7 +27,7 @@ from src.utils.config import AnalyticsSettings
 from src.utils.errors import AnalyticsError, ServiceError
 from src.utils.langflow import LangflowConformance, graph_contract, graph_digest
 from src.utils.privacy import PrivacyError, protect_text
-from src.inference.telemetry import valid_trace
+from src.inference.telemetry import AttemptOutcome, Provider, ProviderAttempt, valid_trace
 
 
 class CloudParameters(SettingsModel):
@@ -103,6 +103,33 @@ class Prediction:
     taxonomy_error: bool = False
     model: str | None = None
     model_scope: str | None = None
+    attempt_outcome: AttemptOutcome | None = None
+
+
+def _review_reason(prediction: Prediction, threshold: float, classes: tuple[str, ...]) -> str | None:
+    if prediction.review:
+        return prediction.review
+    if prediction.confidence is None or prediction.confidence < threshold:
+        return "confianza_baja"
+    return "valor_sin_referencia" if prediction.label not in classes else None
+
+
+def severity_thresholds(references: list[str], predictions: list[Prediction], classes: tuple[str, ...],
+                        thresholds: tuple[float, ...]) -> list[dict]:
+    """Replay the confidence gate on shared observations, keeping protected reviews."""
+    rows = []
+    for threshold in sorted(set(thresholds)):
+        inferred = [REVIEW if _review_reason(prediction, threshold, classes) else prediction.label for prediction in predictions]
+        pairs = list(zip(references, inferred, strict=True))
+        critical = [label for truth, label in pairs if truth == "critica"]
+        reviewed = inferred.count(REVIEW)
+        critical_reviewed = critical.count(REVIEW)
+        critical_lower = sum(label not in ("critica", REVIEW) for label in critical)
+        rows.append({"threshold": threshold, "rows": len(pairs), "automatic": len(pairs) - reviewed, "review": reviewed,
+                     "coverage": (len(pairs) - reviewed) / len(pairs), "f1_macro": macro_f1(references, inferred, classes),
+                     "critical_reference": len(critical), "critical_review": critical_reviewed, "critical_automatic_lower": critical_lower,
+                     "critical_fnr": (critical_reviewed + critical_lower) / len(critical) if critical else None})
+    return rows
 
 
 def _telemetry(metadata: dict) -> dict:
@@ -127,7 +154,8 @@ class CloudSearch:
 
     def __init__(self, settings: AnalyticsSettings, parameters: CloudParameters, target: LabelField,
                  labels: tuple[str, ...], seed: int, planned_calls: int, operational: Settings,
-                 client: LangflowConformance, verify_actor: Callable[[], None], event: Callable[..., None]) -> None:
+                 client: LangflowConformance, verify_actor: Callable[[], None], event: Callable[..., None], *,
+                 evaluation_provider: Provider | None = None) -> None:
         self.policy = settings.training.cloud
         self.quote = budget_quote(parameters, planned_calls, self.policy)
         if not self.quote["authorized"]:
@@ -138,11 +166,14 @@ class CloudSearch:
         self.prompts = prompt_versions(settings)
         self.quote = quote_with_prompts(self.quote, parameters, self.prompts)
         self.verify_actor, self.event = verify_actor, event
+        self.evaluation_provider = evaluation_provider
         self.calls, self.errors, self.next_call = 0, 0, 0.0
         self._scope = ""
         self._predictions: dict[tuple[str, str], Prediction] = {}
         self._graph: str | None = None
         self._prompt_node: str | None = None
+        self._cloud_node: str | None = None
+        self._provider_mode_available = False
 
     def sampler(self, fold: int) -> optuna.samplers.BaseSampler:
         return optuna.samplers.GridSampler({"opcion": list(range(len(self.options)))}, seed=(self.seed + fold) % (2**32))
@@ -163,10 +194,15 @@ class CloudSearch:
                     if node["data"]["node"]["template"]["should_store_message"]["value"] is not False:
                         raise AnalyticsError("El flujo debe mantener desactivado el guardado de mensajes experimentales.")
             node = next(item for item in graph["nodes"] if item["data"]["type"] == "Prompt")
+            classifier = next(item for item in graph["nodes"] if item["data"]["type"] == "SocCloudModel")
+            self._provider_mode_available = "evaluation_provider" in classifier["data"]["node"]["template"]
+            if self.evaluation_provider and not self._provider_mode_available:
+                raise AnalyticsError("El grafo de Fase 2 no admite evaluar proveedores por separado.")
             digest = graph_digest(graph)
             if self._graph is not None and self._graph != digest:
                 raise AnalyticsError("Cambió el flujo durante el experimento. Se detuvo la ejecución.")
             self._graph, self._prompt_node = digest, node["id"]
+            self._cloud_node = classifier["id"]
         except (OSError, AttributeError, KeyError, TypeError, StopIteration, ValueError):
             raise AnalyticsError("El flujo operativo no cumple el contrato de experimentación.") from None
 
@@ -196,6 +232,8 @@ class CloudSearch:
                    "input_type": "chat", "output_type": "chat", "session_id": str(uuid4())}
         if self.policy.prompts[version.id] is not None:
             payload["tweaks"] = {self._prompt_node: {"template": version.text}}
+        if self.evaluation_provider:
+            payload.setdefault("tweaks", {})[self._cloud_node] = {"evaluation_provider": self.evaluation_provider}
         started = monotonic()
         self.next_call = started + self.policy.seconds_between_calls
         try:
@@ -208,12 +246,38 @@ class CloudSearch:
                 raise AnalyticsError("LangFlow rechazó las solicitudes o alcanzó su límite. Se detuvo el consumo.") from None
             return Prediction(None, None, review="langflow_no_disponible", flow_seconds=elapsed, technical_failure=True)
         details = {"flow_seconds": monotonic() - started}
+        if self.evaluation_provider:
+            try:
+                metadata = response["outputs"][0]["outputs"][0]["results"]["message"]["session_metadata"]
+                attempt = ProviderAttempt.model_validate(metadata["soc_evaluation_attempt"])
+                provider = self.evaluation_provider
+                policy_model = getattr(self.settings.flow_validation, f"expected_{provider}_model")
+                answered = attempt.outcome == "ok"
+                reported = (metadata["soc_provider"], metadata["soc_model"])
+                expected = (provider, attempt.response_model or attempt.model) if answered else (None, None)
+                if (attempt.provider != provider or attempt.model != policy_model or reported != expected or
+                        metadata.get("soc_trace") is not None):
+                    raise ValueError
+            except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+                raise AnalyticsError("La ejecución no acredita el intento del proveedor solicitado.") from None
+            details["attempt_outcome"] = attempt.outcome
+            if not answered:
+                self.errors += 1
+                if self.errors >= self.policy.max_consecutive_errors:
+                    raise AnalyticsError("Se alcanzó el límite de fallos consecutivos del proveedor.")
+                rejected = attempt.outcome == "policy_rejected"
+                return Prediction(None, None, review="rechazo_politica_proveedor" if rejected else "proveedores_no_disponibles",
+                                  technical_failure=not rejected, provider_seconds=attempt.seconds, **details)
         try:
             message = response["outputs"][0]["outputs"][0]["results"]["message"]
             metadata = message.get("session_metadata", {})
             metadata = metadata if isinstance(metadata, dict) else {}
             provider = metadata.get("soc_provider")
             details.update(provider=provider if provider in ("groq", "gemini") else None, **_telemetry(metadata))
+            if self.evaluation_provider:
+                details["provider_seconds"] = attempt.seconds
+            elif "soc_evaluation_attempt" in metadata:
+                raise AnalyticsError("El recorrido operativo devolvió metadatos de evaluación aislada.")
             model = metadata.get("soc_model")
             if isinstance(model, str) and re.fullmatch(r"[a-zA-Z0-9._:/-]{1,160}", model):
                 details["model"] = model
@@ -289,17 +353,19 @@ class CloudSearch:
             observed.append(result)
             if result.provider:
                 providers[result.provider] += 1
-            reason = result.review or ("confianza_baja" if result.confidence is not None and
-                                        result.confidence < parameters["threshold"] else None)
-            reason = reason or ("valor_sin_referencia" if result.label not in self.labels else None)
+            reason = _review_reason(result, parameters["threshold"], self.labels)
             if reason:
                 reviews[reason] += 1
             labels.append(REVIEW if reason else result.label)
-        metrics = objective_metrics([case.label for case in validation], labels, self.labels, self.target)
+        references = [case.label for case in validation]
+        metrics = objective_metrics(references, labels, self.labels, self.target)
         metrics["latency_seconds"] = (sum(row.flow_seconds for row in observed) / len(observed)
                                        if all(row.flow_seconds is not None for row in observed) else None)
         models = Counter((row.provider, row.model, row.model_scope) for row in observed if row.provider)
-        return {"score": macro_f1([case.label for case in validation], labels, self.labels), "metrics": metrics,
+        threshold_report = {}
+        if scope == "selection" and self.target == "severidad":
+            threshold_report["threshold_sweep"] = severity_thresholds(references, observed, self.labels, self.policy.thresholds)
+        return {"score": macro_f1(references, labels, self.labels), "metrics": metrics, **threshold_report,
                 "observed_models": [{"provider": provider, "model": model, "scope": scope, "rows": count}
                                     for (provider, model, scope), count in models.items()],
                 "seconds": monotonic() - started, "flow_calls": self.calls - prior_calls,
@@ -313,6 +379,7 @@ class CloudSearch:
     def publish(self, train: tuple[Case, ...], parameters: dict, directory: Path) -> dict:
         self._verify_graph()
         return {"graph_sha256": self._graph, "configuration": parameters, "flow_calls": self.calls,
+                "isolated_provider_mode": self._provider_mode_available,
                 "configured_models": {"groq": self.settings.flow_validation.expected_groq_model,
                                       "gemini": self.settings.flow_validation.expected_gemini_model},
                 "cost_ceiling_usd": str(self.policy.max_cost_per_flow_usd * self.calls), "actual_cost_usd": None}

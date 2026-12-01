@@ -57,6 +57,8 @@ def graph_contract(graph: dict, settings: AnalyticsSettings, *, require_bindings
     models = {name: template[name]["value"] for name in ("groq_model", "gemini_model")}
     if models != {"groq_model": expected.expected_groq_model, "gemini_model": expected.expected_gemini_model}:
         raise AnalyticsError("Los modelos persistidos no coinciden con las referencias del SPEC. No se modificaron.")
+    if template.get("evaluation_provider", {}).get("value") not in ("", None):
+        raise AnalyticsError("El grafo persistido debe usar el enrutamiento operativo predeterminado.")
     variables = {"groq_api_key": expected.groq_variable, "gemini_api_key": expected.gemini_variable}
     bound = all(template[name].get("load_from_db") is True and template[name].get("value") == variable
                 for name, variable in variables.items())

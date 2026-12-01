@@ -39,6 +39,20 @@ class Settings(BaseModel):
     chat_gemini_model: str = "gemini-3-flash-preview"
     chat_timeout_seconds: float = Field(default=25, gt=0, le=60)
     chat_limit: int = Field(default=20, ge=1)
+    cors_origins: str = ""
+
+    def allowed_origins(self) -> tuple[str, ...]:
+        """Comma-separated HTTPS origins allowed to call the API from a separately hosted frontend."""
+        origins = []
+        for item in self.cors_origins.split(","):
+            origin = item.strip().rstrip("/")
+            if not origin:
+                continue
+            url = urlsplit(origin)
+            if url.scheme not in ("http", "https") or not url.hostname or url.path or url.query or "*" in origin:
+                raise ValueError("CORS_ORIGINS admite solo orígenes completos, por ejemplo https://soc.vercel.app.")
+            origins.append(origin)
+        return tuple(origins)
 
     def privacy_secrets(self) -> tuple[str, ...]:
         """Protect known server credentials even when pasted without a label.

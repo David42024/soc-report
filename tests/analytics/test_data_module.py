@@ -16,6 +16,7 @@ from backend.db import utc_now
 from backend.main import create_app
 from backend.security import hash_password
 from scripts.vcdb import DATASET, REVISION, canonical_text
+from scripts.soc_public_eda import public_profile
 from src.data.manifest import holdout_status
 from src.data.models import content_hash, DataRecord, TARGETS
 from src.data.quality import find_similar, group_records, quality_checks
@@ -215,8 +216,89 @@ def test_reserved_artifact_requires_independent_reviews_bound_to_preparation(dat
     view = workspace.open(token)
     assert holdout_status(replace(view.inventory, holdout=accepted), view.groups)["test_ready_by_target"] == {
         "tipo": True, "severidad": False, "activo_afectado": False}
+    from scripts.vcdb_review import FieldReviewForm, freeze_fields, make_packet, review_template
+
+    packet = make_packet(queue, preparation, eligible, history=(set(), set()), rubric_sha256="a" * 64)
+    template = review_template(packet)
+    fields = {"tipo": {"status": "insuficiente", "note": "El hecho no permite atribuir causa."},
+              "severidad": {"status": "etiquetado", "value": "media", "quote": "una interrupción", "note": "Hay impacto documentado."},
+              "activo_afectado": {"status": "etiquetado", "value": "Sistemas", "quote": "sistemas del laboratorio",
+                                  "note": "Se identifica el activo funcional."}}
+    forms = [FieldReviewForm.model_validate({**template, "reviewer": reviewer, "reviewed_at": "2026-11-24T13:00:00Z",
+             "cases": [{"source_id": identifier, "fields": fields}]}) for reviewer in ("persona-1", "persona-2")]
+    sample, _ = freeze_fields(packet, *forms, {}, eligible)
+    path.write_text(sample.model_dump_json(), encoding="utf-8")
+    observed = read()
+    status = holdout_status(replace(view.inventory, holdout=observed), view.groups)
+    assert status["test_ready_by_target"] == {"tipo": False, "severidad": True, "activo_afectado": True}
+    assert status["reviewed_counts_by_target"]["activo_afectado"] == {"sistemas": 1}
+    assert status["review_status_by_target"]["tipo"] == {"insuficiente": 1}
     preparation["cases"][0]["descripcion"] += " El texto autorizado se actualizó."
-    assert not read().type_review_verified
+    assert not read().reviewed_counts_by_target
+
+
+def test_open_development_reviews_stay_bound_to_prepared_text_and_reserve(data_workspace):
+    from scripts.vcdb_review import FieldReviewForm, freeze_fields, initialize, make_packet, packet_digest, review_template
+
+    workspace, _, _, _ = data_workspace
+    reader = workspace.reader
+    development_id, reserve_id = str(uuid4()), str(uuid4())
+    urls = {development_id: "https://example.test/open", reserve_id: "https://example.test/sealed"}
+    eligible = {key: {"source_urls": [url], "suggested_partition": "holdout_candidate"} for key, url in urls.items()}
+    reserve = {"dataset": DATASET, "status": "draft_for_independent_review",
+               "cases": [{"source_id": reserve_id, "source_urls": [urls[reserve_id]]}]}
+    queue = {"dataset": DATASET, "status": "draft_for_development_review", "excluded_reserve_sha256": packet_digest(reserve),
+             "sampling": "Muestra aislada para desarrollo.", "cases": [{"source_id": development_id}]}
+    preparation = initialize(queue, reserved_queue=reserve)
+    preparation["cases"][0].update(disposition="include", source_url=urls[development_id], group="grupo-abierto",
+        redaction_reviewed=True, source_stage="initial_public_report", titulo="Interrupción de red",
+        descripcion="El servicio de red quedó interrumpido durante toda la tarde.")
+    history = (set(), set())
+    packet = make_packet(queue, preparation, eligible, rubric_sha256="d" * 64, history=history, reserved_queue=reserve)
+    template = review_template(packet)
+    fields = {"tipo": {"status": "insuficiente", "note": "El hecho no permite atribuir causa."},
+              "severidad": {"status": "etiquetado", "value": "alta", "quote": "interrumpido durante toda la tarde",
+                            "note": "El impacto material se reportó."},
+              "activo_afectado": {"status": "etiquetado", "value": "Servicio  de RED", "quote": "servicio de red",
+                                  "note": "Activo funcional explícito."}}
+    forms = [FieldReviewForm.model_validate({**template, "reviewer": reviewer, "reviewed_at": "2026-11-24T13:00:00Z",
+             "cases": [{"source_id": development_id, "fields": fields}]}) for reviewer in ("persona-1", "persona-2")]
+    sample, _ = freeze_fields(packet, *forms, {}, eligible, reserved_queue=reserve)
+    spec = reader.catalog.source("eurepoc").model_copy(update={"id": "vcdb_development_review", "kind": "json_cases",
+                                                                "path": "development/reviewed.json"})
+    path = reader._development_packet_path(spec)
+    path.parent.mkdir()
+    path.write_text(json.dumps(packet), encoding="utf-8")
+    doc = sample.model_dump(mode="json")
+    bound = reader._verified_development(spec, doc, reserve, eligible, history)
+    parent = DataRecord("parent", "vcdb_original", development_id, "SHA", "VCDB", "real", "sin_asignar", "VCDB")
+    source = reader._vcdb_rows(spec, doc, doc["cases"], "a"*64, {development_id: parent}, eligible, {reserve_id}, set(),
+                               lambda row: row, development=bound)
+    record = source.records[0]
+    assert not record.label("tipo").human_reference
+    assert record.label("severidad").human_reference and record.label("severidad").reviewers == 2
+    assert record.label("activo_afectado").values == ("servicio de red",)
+    with pytest.raises(ValueError, match="reserva excluida"):
+        reader._verified_development(spec, doc, {**reserve, "version": 2}, eligible, history)
+    packet["cases"][development_id]["titulo"] += " modificado"
+    path.write_text(json.dumps(packet), encoding="utf-8")
+    with pytest.raises(ValueError, match="paquete"):
+        reader._verified_development(spec, doc, reserve, eligible, history)
+
+
+def test_public_eda_uses_local_sources_and_preserves_label_provenance(data_workspace, monkeypatch):
+    workspace, _, _, _ = data_workspace
+    monkeypatch.setattr(workspace.api, "reports", lambda *_: pytest.fail("El EDA público consultó reportes privados."))
+    monkeypatch.setattr(workspace.api, "me", lambda *_: pytest.fail("El EDA público pidió una sesión operativa."))
+    report = public_profile(workspace.reader.catalog)
+    assert [source["id"] for source in report["fuentes"]] == ["eurepoc"]
+    public = report["fuentes"][0]
+    assert sum(cohort["Registros"] for cohort in public["cohortes"]) == 14
+    assert all(cohort["Naturaleza"] == "Real" for cohort in public["cohortes"])
+    assert public["cobertura"][0]["Referencia humana (registros)"] == 0
+    labels = public["frecuencias"]["tipo_fuente"]
+    assert all(row["Procedencia"] == "Taxonomía original de la fuente" for row in labels)
+    assert any(row["Frecuencia (registros)"] > row["Grupos vinculados"] for row in labels)
 
 
 def test_filters_descriptive_statistics_and_scientific_png(data_workspace):

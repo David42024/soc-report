@@ -54,6 +54,7 @@ def data_workspace(settings):
     configured["datasets"] = [entry for entry in configured["datasets"] if entry["id"] in kinds]
     paths = {}
     for entry in configured["datasets"]:
+        entry.pop("sha256", None)  # Fixture contents replace the pinned snapshots.
         if entry.get("path"):
             entry["path"] = Path(entry["path"]).name
             paths[entry["id"]] = settings.path(entry["path"])

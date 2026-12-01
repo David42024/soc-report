@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
+import json
 from textwrap import shorten
 
 from matplotlib import rc_context
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-from src.data.models import DataRecord, DataSource, LABEL_NAMES
+from src.data.models import DataRecord, DataSource, LABEL_NAMES, content_hash
 from src.data.statistics import NATURE_NAMES
 from src.reports.figures import figure_style
 from src.reports.presentation import TableGuide
@@ -22,6 +23,7 @@ def inventory_rows(sources: Sequence[DataSource]) -> list[dict]:
         nature = Counter(record.nature for record in source.records)
         rows.append({
             "Fuente": source.name, "Formato": source.format, "Estado": source.status, "Versión": source.revision,
+            "Validación": "Fuente validada" if source.verified_snapshot else "—",
             "Filas (registros)": len(source.records) if source.sha256 else None, "Columnas (cantidad)": len(source.columns),
             "Reales (registros)": nature["real"], "DEMO (registros)": nature["demo"], "Sintéticos (registros)": nature["sintetica"],
         })
@@ -34,12 +36,21 @@ def coverage_comparison(sources: Sequence[DataSource], field: str) -> list[dict]
         n = len(source.records)
         observed = sum(bool(record.label(field).values) for record in source.records)
         human = sum(record.nature == "real" and record.label(field).human_reference for record in source.records)
+        assisted = sum(bool(record.label(field).values) and record.label(field).provenance == "revision_asistida_ia"
+                       for record in source.records)
         rows.append({
             "Fuente": source.name, "Total (registros)": n, "Con valor (registros)": observed, "Referencia humana (registros)": human,
+            "Etiqueta asistida por IA (registros)": assisted,
             "Con valor (%)": round(100 * observed / n, 2) if n else None,
             "Referencia humana (%)": round(100 * human / n, 2) if n else None,
         })
     return rows
+
+
+def eda_export(rows: list[dict], guide: TableGuide, context: dict) -> bytes:
+    data = {"version": 1, "tabla": guide.title, "unidades": guide.legend, "interpretacion": guide.how_to_read,
+            "limites": guide.limitations, **context, "filas": rows}
+    return (json.dumps({**data, "content_sha256": content_hash(data)}, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
 
 def _plot(*, height: float = 3.5) -> tuple[Figure, Axes]:
@@ -47,6 +58,32 @@ def _plot(*, height: float = 3.5) -> tuple[Figure, Axes]:
     axes = figure.subplots()
     return figure, axes
 
+
+def cross_heatmap(counts: dict[tuple[str, str], int], names: tuple[str, str], settings: FigureSettings,
+                  limit: int) -> tuple[Figure, TableGuide]:
+    horizontal, vertical = Counter(), Counter()
+    for (left, right), count in counts.items():
+        vertical[left] += count
+        horizontal[right] += count
+    ys = sorted(vertical, key=lambda name: (-vertical[name], name))[:limit]
+    xs = sorted(horizontal, key=lambda name: (-horizontal[name], name))[:limit]
+    cells = [[counts.get((left, right), 0) for right in xs] for left in ys]
+    peak = max(max(row) for row in cells)
+    with rc_context(figure_style(settings)):
+        figure, axis = _plot(height=max(3.5, 0.42 * len(ys) + 1.7))
+        image = axis.imshow(cells, cmap="Blues", vmin=0, aspect="auto")
+        axis.set_xticks(range(len(xs)), [shorten(x, width=27, placeholder="…") for x in xs], rotation=40, ha="right")
+        axis.set_yticks(range(len(ys)), [shorten(y, width=29, placeholder="…") for y in ys])
+        axis.set(xlabel=names[1], ylabel=names[0])
+        for y, row in enumerate(cells):
+            for x, count in enumerate(row):
+                axis.text(x, y, str(count), ha="center", va="center", fontsize=8,
+                          color="white" if count > 0.55 * peak else "black")
+        figure.colorbar(image, ax=axis, label="Registros")
+    return figure, TableGuide("Cruce de categorías", "Cada celda cuenta registros con ambos valores.",
+        "Lee el tipo de etiqueta y los denominadores en la tabla de la misma selección.",
+        f"La celda más frecuente entre las mostradas contiene {peak} registros.",
+        f"El gráfico muestra hasta {limit} categorías por eje. Un incidente multietiqueta puede contar en varias celdas.")
 
 def coverage_plot(rows: list[dict], field: str, settings: FigureSettings) -> tuple[Figure, TableGuide]:
     shown = [row for row in rows if row["Total (registros)"]]

@@ -14,7 +14,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
 
 from backend.config import Settings
-from src.evaluation.contracts import EvaluationSet, Observation, ScoreKind, label_value
+from src.evaluation.contracts import EvaluationSet, Observation, PROVIDER_FAMILIES, ScoreKind, label_value
 from src.evaluation.dataset import FinalSelection
 from src.inference.experimental import CloudParameters, CloudSearch, budget_quote
 from src.training.metrics import REVIEW
@@ -72,7 +72,7 @@ def cloud_options(selection: FinalSelection, settings: AnalyticsSettings, count:
 
 
 class CloudEvaluation:
-    """Run the final LangFlow selection with its existing technical fallback."""
+    """Evaluate the final prompt through the default route or a single provider."""
 
     def __init__(self, selection: FinalSelection, dataset: EvaluationSet, settings: AnalyticsSettings,
                  params: CloudParameters, verify_actor: Callable[[], None], event: Callable[..., None],
@@ -84,7 +84,8 @@ class CloudEvaluation:
         if self.models != selection.artifact["configured_models"]:
             raise AnalyticsError("Los modelos de LangFlow difieren de la selección de Fase 2.")
         self.search = CloudSearch(settings, params, dataset.target, dataset.classes, settings.seed, len(dataset.cases),
-                                  operational, flow, verify_actor, event)
+                                  operational, flow, verify_actor, event,
+                                  evaluation_provider=PROVIDER_FAMILIES.get(selection.family))
         self.version = self.search.prepare_final(selection.configuration, selection.artifact["graph_sha256"])
 
     def predict(self, case: Case) -> Observation:
@@ -101,7 +102,8 @@ class CloudEvaluation:
                            flow_seconds=result.flow_seconds, provider_seconds=result.provider_seconds,
                            technical_failure=result.technical_failure, format_error=result.format_error,
                            taxonomy_error=result.taxonomy_error, input_tokens=result.input_tokens,
-                           output_tokens=result.output_tokens, cost_usd=result.cost_usd)
+                           output_tokens=result.output_tokens, cost_usd=result.cost_usd,
+                           attempt_outcome=result.attempt_outcome)
 
     def finish(self) -> None:
         self.search.verify_final()

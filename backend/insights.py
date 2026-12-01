@@ -44,6 +44,93 @@ class ReportFilters(DateRange):
     equipo: str | None = Field(default=None, max_length=120)
 
 
+class HistoryFilters(DateRange):
+    tipo: Tipo | None = None
+    severidad: Severidad | None = None
+    limite: int = Field(default=25, ge=1, le=100)
+    antes_fecha: str | None = Field(default=None, max_length=40)
+    antes_id: str | None = Field(default=None, min_length=1, max_length=64)
+    solo_reales: bool = True
+    incluir_serie: bool = False
+
+    @model_validator(mode="after")
+    def cursor_pair(self):
+        if (self.antes_fecha is None) != (self.antes_id is None):
+            raise ValueError("El cursor requiere fecha e identificador.")
+        if self.antes_fecha is not None and datetime.fromisoformat(self.antes_fecha).utcoffset() is None:
+            raise ValueError("El cursor requiere una fecha con zona horaria.")
+        return self
+
+
+def history_series(groups) -> tuple[list[dict], list[dict]]:
+    """Roll up monthly groups and retain the denominator for every plotted class."""
+    monthly = defaultdict(Counter)
+    class_counts = Counter()
+    levels = defaultdict(set)
+    for row in groups:
+        nature = "DEMO" if row["demo"] else "Real"
+        period = row["periodo"]
+        n = row["registros"]
+        monthly[period, nature].update({"Registros": n, "Revisados": row["revisados"], "Derivados": row["derivados"]})
+        for field in ("tipo", "severidad"):
+            value = row[field]
+            levels[nature, field].add(value)
+            class_counts[period, nature, field, value] += n
+    series, composition = [], []
+    for (period, nature), counts in sorted(monthly.items()):
+        series.append({"Período": period, "Naturaleza": nature, **counts})
+        for field in ("tipo", "severidad"):
+            for value in sorted(levels[nature, field]):
+                n = class_counts[period, nature, field, value]
+                total = counts["Registros"]
+                composition.append({"Período": period, "Naturaleza": nature, "Variable": field, "Clase": value,
+                                    "Registros": n, "Total del período": total, "% del período": round(100 * n / total, 2)})
+    return series, composition
+
+
+def history_result(rows: list[dict], limit: int, series: list[dict] | None, composition: list[dict] | None) -> dict:
+    visible = rows[:limit]
+    following = None
+    if len(rows) > limit:
+        last = visible[-1]
+        value = last["recibido_at"]
+        following = {"antes_fecha": value if isinstance(value, str) else value.isoformat(), "antes_id": last["id"]}
+    return {"registros": visible, "siguiente": following, "serie": series, "distribucion": composition}
+
+
+def historical_eda(db, filters: HistoryFilters) -> dict:
+    """Page operational metadata and optionally return full-range monthly aggregates."""
+    clauses, values = filters.conditions("r.recibido_at")
+    demo = "(r.origen = 'demo' OR substr(r.titulo, 1, 6) = '[DEMO]')"
+    if filters.solo_reales:
+        clauses.append(f"NOT {demo}")
+    for column, value in (("r.tipo", filters.tipo), ("r.severidad", filters.severidad)):
+        if value is not None:
+            clauses.append(f"{column} = %s")
+            values.append(value)
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    cursor_clauses = list(clauses)
+    cursor_values = list(values)
+    if filters.antes_fecha is not None:
+        cursor_clauses.append("(r.recibido_at, r.id) < (%s, %s)")
+        cursor_values.extend((filters.antes_fecha, filters.antes_id))
+    page_where = (" WHERE " + " AND ".join(cursor_clauses)) if cursor_clauses else ""
+    joined = " FROM reports r LEFT JOIN report_reviews v ON v.report_id=r.id"
+    with db.session() as execute:
+        rows = [dict(row) for row in execute(f"""SELECT r.id,r.recibido_at,r.tipo,r.severidad,r.origen,
+                    {demo} AS demo, v.tipo AS tipo_revisado,v.severidad AS severidad_revisada""" + joined + page_where
+                + " ORDER BY r.recibido_at DESC,r.id DESC LIMIT %s", (*cursor_values, filters.limite + 1))]
+        series = composition = None
+        if filters.incluir_serie:
+            month = "to_char(r.recibido_at AT TIME ZONE 'America/Lima','YYYY-MM')" if db.url else "soc_month_lima(r.recibido_at)"
+            grouped = execute(f"""SELECT {month} AS periodo,{demo} AS demo,r.tipo,r.severidad,
+                                COUNT(*) AS registros,COUNT(v.report_id) AS revisados,
+                                SUM(CASE WHEN COALESCE(r.motivo_revision, '') <> '' THEN 1 ELSE 0 END) AS derivados"""
+                              + joined + where + " GROUP BY 1,2,3,4", values)
+            series, composition = history_series(grouped)
+    return history_result(rows, filters.limite, series, composition)
+
+
 def report_rows(db, filters):
     clauses, values = filters.conditions("r.recibido_at")
     for column, value in (("r.tipo", filters.tipo), ("r.severidad", filters.severidad), ("a.responsable", filters.equipo)):

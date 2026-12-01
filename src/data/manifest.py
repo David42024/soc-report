@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from backend.report_input import ReportInput
 from src.data.demo import demo_summary, is_demo
-from src.data.models import DataInventory, DataRecord, SEVERITIES, TARGETS, TYPES, content_hash
+from src.data.models import DataInventory, DataRecord, SEVERITIES, TARGETS, TYPES, content_hash, normalize_reference
 from src.data.quality import Groups, Similarity, quality_checks
 from src.data.revisions import operation_identity
 from src.data.statistics import coverage
@@ -37,19 +37,22 @@ def holdout_status(inventory: DataInventory, groups: Groups) -> dict:
     reasons = []
     if inventory.holdout.preparation_pending:
         reasons.append(f"{inventory.holdout.preparation_pending} decisiones de preparación pendientes.")
-    if not inventory.holdout.type_review_verified:
-        reasons.append("Falta un manifiesto de prueba con revisión independiente de tipo verificada.")
+    holdout = inventory.holdout
+    counts = {field: holdout.reviewed_counts_by_target.get(field, holdout.reviewed_type_counts if field == "tipo" else {})
+              for field in TARGETS}
+    if not any(counts.values()):
+        reasons.append("Falta un manifiesto de prueba con referencias independientes verificadas.")
     if groups.conflicts:
         reasons.append(f"{len(groups.conflicts)} grupos conectan casos reservados y expuestos en piloto.")
     stamp = next(({"mtime_ns": mtime, "bytes": size} for name, mtime, size in inventory.input_fingerprint
                   if name == "__holdout__" and size), None)
     observed.update({
-        "test_ready_by_target": {"tipo": not reasons, "severidad": False, "activo_afectado": False},
-        "reviewed_counts_by_target": {"tipo": inventory.holdout.reviewed_type_counts, "severidad": {}, "activo_afectado": {}},
-        "artifact_stat": stamp if inventory.holdout.type_review_verified else None,
+        "test_ready_by_target": {field: bool(counts[field]) and not reasons for field in TARGETS},
+        "reviewed_counts_by_target": counts,
+        "artifact_stat": stamp if any(counts.values()) else None,
         "reasons": reasons,
-        "field_scope": "El contrato de revisión independiente existente documenta el tipo. "
-                       "Para severidad y activo falta evidencia independiente por campo.",
+        "field_scope": "El sello por campo conserva decisiones etiquetadas, insuficientes y ausencias de activo. "
+                       "Los sellos históricos acreditan únicamente tipo.",
     })
     return observed
 
@@ -99,12 +102,13 @@ def manifest_content(inventory: DataInventory, groups: Groups, similarity: Simil
             group = groups.by_record[record.key]
             for field in TARGETS:
                 label = record.label(field)
-                if label.human_reference and len(label.values) == 1:
+                value = normalize_reference(field, label.values[0]) if label.human_reference and len(label.values) == 1 else None
+                if value and value != "__revision__":
                     eligible[field].append({
                         "source_id": source.id, "record_key": record.key, "group_id": group,
                         "base_sha256": record.base_sha256, "revision_sha256": record.revision_sha256,
                         "reference": label.provenance, "review_count": label.reviewers,
-                        "label": label.values[0],
+                        "label": value,
                         "possible_reserved_overlap": group in similarity.reserved_risk_groups,
                     })
     content = {

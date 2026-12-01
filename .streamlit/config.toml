@@ -1,6 +1,6 @@
+# Local runs: scripts/analytics.py passes --server.address/--server.port from config/analytics.yaml.
+# Streamlit Community Cloud ignores those flags and serves the app on its own address.
 [server]
-address = "127.0.0.1"
-port = 8502
 headless = true
 enableCORS = true
 enableXsrfProtection = true
@@ -13,10 +13,18 @@ gatherUsageStats = false
 showErrorDetails = "none"
 toolbarMode = "minimal"
 
+# Light and dark palettes: the viewer switches with ⋮ → Settings → Theme (Light, Dark or System).
 [theme]
-base = "light"
 primaryColor = "#0072B2"
+font = "sans-serif"
+
+[theme.light]
 backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#F2F5F7"
 textColor = "#182B3A"
-font = "sans-serif"
+
+[theme.dark]
+primaryColor = "#56B4E9"
+backgroundColor = "#0F1A24"
+secondaryBackgroundColor = "#1B2A38"
+textColor = "#E6EEF4"

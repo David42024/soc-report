@@ -95,6 +95,13 @@ def test_real_adapter_needs_only_verified_seal_metadata(settings):
     saved = store.save(content, lambda _id: None, development=development)
     envelope = read_manifest(store, saved["run_id"])
     assert readiness(envelope, "tipo", settings.training)["ready"]
+    incompatible = json.loads(json.dumps(envelope))
+    held = incompatible["content"]["holdout"]
+    label = next(iter(held["reviewed_type_counts"]))
+    held["reviewed_type_counts"][label] += 1
+    held["reviewed_cases"] += 1
+    status = readiness(incompatible, "tipo", settings.training)
+    assert not status["ready"] and any("cuota del 15 %" in reason for reason in status["reasons"])
     assert not settings.path(settings.data.sealed_holdout_file).exists()
     planned = real_partition(store, envelope, "tipo", settings.training, settings.seed)
     assert planned.test.sha256 == fixture.test.sha256

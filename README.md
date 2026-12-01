@@ -2,6 +2,16 @@
 
 Plataforma local de clasificación y enrutamiento de reportes. El formulario React envía los datos a FastAPI. Langflow clasifica con Groq y respaldo de Gemini. FastAPI valida y guarda en PostgreSQL antes de invocar n8n. El workflow asigna el equipo y los plazos, y registra el aviso interno.
 
+## Despliegue público
+
+La aplicación React + FastAPI se publica en Render, PostgreSQL en Neon y el motor Streamlit en Streamlit Community Cloud. Para ello se usan `Dockerfile`, `render.yaml`, `packages.txt` y `.streamlit/secrets.toml.example`. Los pasos y las variables están en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+
+| Servicio | URL |
+|---|---|
+| Sistema SOC (React + API) | _pendiente: URL de Render_ |
+| Motor analítico Streamlit | _pendiente: URL de Streamlit Cloud_ |
+| Código y datos | https://github.com/David42024/soc-report |
+
 ## Entorno analítico Streamlit fase 0
 
 La interfaz analítica reutiliza FastAPI, sus cuentas y permisos, y las fuentes originales registradas. Incluye Inicio, Fuentes existentes y Registros de validación. La arquitectura, fuentes, límites y comprobaciones están en [docs/FASE_0.md](docs/FASE_0.md).
@@ -18,17 +28,23 @@ La protección del texto antes de Groq/Gemini se configura en `config/privacy.ya
 
 Abre http://127.0.0.1:8502. Para acceder a las fuentes, inicia los servicios con `Start-Soc.ps1` y usa tu cuenta SOC. La configuración pública está en `config/analytics.yaml` y `config/datasets.yaml`; los registros locales quedan en `runs/`, excluido de Git.
 
+## Replicabilidad
+
+`scripts.analytics --check` valida la configuración y las huellas SHA-256 fijadas en `config/datasets.yaml`. `scripts.verify_replication` repite la corrida técnica con la misma semilla y confirma que no hay diferencias. `scripts.export_replication` empaqueta la evidencia publicable sin textos ni modelos. `scripts.soc_benchmark_eurepoc` ejecuta un benchmark externo con datos públicos reales de EuRepoC y su taxonomía nativa. El procedimiento, las huellas y los límites para el artículo están en [docs/REPLICABILIDAD.md](docs/REPLICABILIDAD.md).
+
 ## Fase 1 · Datos del SOC
 
-Para poblar Streamlit con actividad de demostración, ejecuta `.venv/Scripts/python.exe -m scripts.seed_streamlit_demo`. El seeder agrega 120 reportes identificados como DEMO mediante la API local, 640 casos sintéticos completos por semilla y ejecuciones efectivas de los módulos: 12 entrenamientos, 8 optimizaciones, evaluaciones, explicaciones, manifiestos, verificaciones e informes. Los modelos se ejecutan localmente; los proveedores cloud no intervienen y los datasets originales conservan sus huellas.
+En **Datos del SOC → Cargar inventario**, Administrador, Analista y Gestor pueden consultar las fuentes registradas, revisar calidad, comparar cobertura, variables y texto por clase, y explorar tendencias. **Fuente validada** indica coincidencia con el SHA-256 del catálogo. El registro identifica la procedencia de las etiquetas nativas, provisionales y asistidas por IA.
 
-El progreso y los identificadores generados quedan en `runs/demo_activity/streamlit-demo-v1/progress.json`. El mismo comando continúa las etapas pendientes. En **Datos del SOC → Datos a consultar → Demostración sintética** se explora la cohorte artificial; las versiones de manifiesto muestran su naturaleza. La reserva real y sus revisiones humanas mantienen su estado.
+En **Histórico operativo**, filtra por fecha, tipo y severidad. La vista muestra los conteos y porcentajes por mes y naturaleza, el detalle paginado y las descargas JSON de tablas. El análisis exploratorio también ofrece figuras PNG a 600 DPI. Administrador y Analista pueden guardar correcciones analíticas y manifiestos. [Metodología, permisos y prueba de aceptación](docs/FASE_1.md)
+
+Para probar el recorrido con datos de muestra, entra en **Datos del SOC → Demostración sintética → Histórico sintético**. La vista genera 640 reportes DEMO de enero a diciembre de 2025, con filtros, composición por mes, paginación y descargas. Sus fechas también aparecen en **Estadística → Tendencias**. [Reproducción del EDA](docs/REPLICABILIDAD.md#reproducir-el-eda)
+
+El comando opcional `.venv/Scripts/python.exe -m scripts.seed_streamlit_demo` prepara actividad para los demás módulos. Registra 120 reportes DEMO mediante la API local y crea corridas de entrenamiento, optimización, evaluación, explicaciones e informes. Guarda el progreso en `runs/demo_activity/streamlit-demo-v1/progress.json` y reanuda las etapas pendientes cuando se vuelve a ejecutar.
 
 Los documentos generados se consultan en **Reportes científicos y operacionales → Histórico de informes publicados**. La preparación de sus descargas comprueba los permisos, el tamaño y la huella de cada archivo.
 
 Las evaluaciones de una misma configuración y cohorte se reutilizan. Los conteos de versiones corresponden a resultados únicos, mientras que las corridas y trials registran las ejecuciones efectivamente realizadas. Evaluación selecciona la cohorte sintética cuando es la única con resultados; Inferencia abre los reportes existentes cuando ya hay observaciones guardadas.
-
-En Streamlit, entra en **Datos del SOC → Cargar inventario** con una cuenta de Administrador, Analista o Gestor. Puedes explorar las ocho fuentes registradas, consultar calidad y estadísticas, y descargar las figuras a 600 DPI. Administrador y Analista pueden confirmar correcciones analíticas y guardar manifiestos versionados. Los archivos de origen y los reportes operativos se consultan en lectura. La metodología, la matriz de aceptación y las evidencias se documentan en [docs/FASE_1.md](docs/FASE_1.md).
 
 ## Fase 2 · Experimentación SOC
 

@@ -33,11 +33,14 @@ class DatasetSpec(Model):
     limitation: str
     synthetic: bool = False
     revision: str | None = None
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
     @model_validator(mode="after")
     def source_location(self) -> DatasetSpec:
         if (self.kind == "api_reports") != (self.path is None):
             raise ValueError("Solo las fuentes locales deben declarar una ruta.")
+        if self.sha256 and self.kind == "api_reports":
+            raise ValueError("Solo las fuentes locales pueden fijar una huella SHA-256.")
         return self
 
 
@@ -75,6 +78,23 @@ class DatasetCatalog:
             return self.sources[source_id]
         except KeyError:
             raise DatasetError("Selecciona una fuente registrada en el catálogo.") from None
+
+    def verify_pins(self) -> list[dict[str, str | None]]:
+        """Compare every pinned local snapshot with its registered SHA-256, without parsing it."""
+        results = []
+        for source in self.sources.values():
+            if not source.path:
+                continue
+            path = self.settings.path(source.path)
+            actual = None
+            if path.is_file():
+                with path.open("rb") as handle:
+                    actual = file_digest(handle, "sha256").hexdigest()
+            status = ("ausente" if actual is None else "sin fijar" if source.sha256 is None
+                      else "coincide" if actual == source.sha256 else "difiere")
+            results.append({"id": source.id, "path": source.path, "status": status,
+                            "expected": source.sha256, "actual": actual})
+        return results
 
     def fingerprint(self) -> tuple[tuple[str, int, int], ...]:
         """Invalidate cached metadata when a registered local source changes."""

@@ -6,8 +6,9 @@ import logging
 
 from pydantic import SecretStr, ValidationError
 
+from backend.insights import HistoryFilters
 from src.data.catalog import DatasetCatalog
-from src.data.demo import demo_inventory, is_demo
+from src.data.demo import SOURCE_ID, demo_history, demo_inventory, is_demo
 from src.data.manifest import ManifestStore, development_snapshot, manifest_content
 from src.data.models import DataInventory, DataRecord, MetadataEdit
 from src.data.quality import Groups, Similarity, find_similar, group_records
@@ -69,6 +70,22 @@ class DataWorkspace:
         view = self._view(demo_inventory(self.settings, create=actor.can("write")))
         self.api.audit_event(token, "consultar_datos")
         return view
+
+    def history_page(self, filters: dict, token: SecretStr) -> dict:
+        self._authorize(token)
+        result = self.api.data_history(token, filters)
+        self.api.audit_event(token, "consultar_datos", source_id="operational_reports")
+        return result
+
+    def demo_history_page(self, filters: dict, token: SecretStr) -> dict:
+        self._authorize(token)
+        try:
+            selection = HistoryFilters.model_validate({"solo_reales": False, **filters})
+        except ValidationError:
+            raise DatasetError("Revisa los filtros y la página del histórico sintético.") from None
+        result = demo_history(self.settings.seed, selection)
+        self.api.audit_event(token, "consultar_datos", source_id=SOURCE_ID)
+        return result
 
     def _check_sources(self, original: DataInventory) -> None:
         if is_demo(original):

@@ -101,6 +101,18 @@ def validation_table(family: dict) -> tuple[list[dict], TableGuide]:
         "La validación interviene en la selección. El resultado de prueba final corresponde a una fase posterior.")
 
 
+def threshold_table(winner: dict) -> tuple[list[dict], TableGuide]:
+    """Show how the winning prompt's shared responses behave at registered confidence gates."""
+    rows = [{"Umbral": row["threshold"], "Casos": row["rows"], "Automáticos": row["automatic"], "Revisión": row["review"],
+             "F1 macro": row["f1_macro"], "Críticos de referencia": row["critical_reference"],
+             "Críticos a revisión": row["critical_review"], "Críticos con severidad inferior automática": row["critical_automatic_lower"],
+             "FNR crítica": row["critical_fnr"]} for row in winner["threshold_sweep"]]
+    return rows, TableGuide("Umbrales de severidad sobre Validación", "F1 y FNR en escala 0–1. Casos y derivaciones en conteos.",
+        "Cada fila aplica un umbral a las mismas respuestas. La FNR incluye los críticos enviados a revisión y los clasificados por debajo de crítica.",
+        f"Se compararon {len(rows)} umbrales para el prompt {winner['configuration']['prompt']} sin llamadas adicionales.",
+        "Los resultados intervienen únicamente en Validación. La confianza es un puntaje operacional y el barrido no modifica la política vigente.")
+
+
 def _axes(title: str, x: str, y: str) -> tuple:
     figure = Figure(figsize=(7.1, 3.8), layout="constrained")
     axis = figure.subplots()

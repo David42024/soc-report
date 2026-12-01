@@ -122,3 +122,26 @@ def test_start_monitor_cancel_resume_and_export_in_streamlit(lab_page, monkeypat
             assert png.info["dpi"] == pytest.approx((600, 600), abs=.1)
     finally:
         released.set()
+
+
+def test_benchmark_mode_lists_and_shows_verified_result(lab_page):
+    from src.benchmark.runner import run_benchmark
+
+    app, manager, workspace, token, _ = lab_page
+    settings = workspace.settings
+    with settings.path("eurepoc_global_dataset_1_3.csv").open("w", encoding="utf-8", newline="") as handle:
+        handle.write("incident_id,name,description,incident_type\n")
+        for label, text in (("Disruption", "Distributed denial of service attack disrupted public websites for hours."),
+                            ("Data theft", "Attackers exfiltrated personal records and stole confidential ministry data.")):
+            for index in range(24):
+                handle.write(f'{label[:4]}-{index},Incident {label} {index},"{text} Case {index}.",{label}\n')
+    result = run_benchmark(settings, seed=3, trials=1, figure=False)
+    sign_in(app, manager, token)
+    app.run()
+    settle(app, "exp_list")
+    app.radio(key="exp_mode").set_value("benchmark").run()
+    settle(app, "bench_list", "bench_read")
+    assert any("Reproducible" in item.value for item in app.success)
+    assert len(app.dataframe) >= 3
+    assert any(button.label == "Ejecutar benchmark" for button in app.button)
+    assert app.selectbox(key="bench_run").value == result["run_id"]

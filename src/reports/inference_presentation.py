@@ -84,16 +84,58 @@ def attempts_table(snapshot: dict) -> tuple[list[dict], TableGuide]:
 
 def metrics_table(data: dict) -> tuple[list[dict], TableGuide]:
     """Summarize descriptive latencies with denominators and a qualified SPEC comparison."""
-    series = [("Clasificación", data["latency"]["classification"]), ("Hasta notificación", data["latency"]["end_to_end"])]
-    series.extend((provider, values) for provider, values in data["latency"]["providers"].items())
+    latency = data["latency"]
+    stages = {"classification": "Recepción a clasificación", "routing": "Clasificación a asignación",
+              "notification": "Asignación a notificación", "end_to_end": "Recepción a notificación"}
+    series = [(label, latency[stage]) for stage, label in stages.items() if stage in latency]
+    series.extend((provider, values) for provider, values in latency["providers"].items())
     rows = [{"Serie": name, "Observaciones (n)": record["n"], "p50 (s)": record["p50_s"], "p95 (s)": record["p95_s"]} for name, record in series]
     p95 = data["latency"]["end_to_end"]["p95_s"]
     finding = f"Se incluyeron {data['non_demo']} reportes y se excluyeron {data['demo_excluded']} DEMO. "
     finding += f"El p95 del flujo observado es {p95:.4f} s frente a la meta de {data['target_p95_seconds']:g} s." if p95 is not None else "El flujo carece de tiempos de notificación medibles."
     return rows, TableGuide("Desempeño observado del sistema", "Percentiles muestrales en segundos. n cuenta las observaciones de cada serie.",
-        "Cada serie usa su propio denominador. La latencia de proveedor incluye intentos fallidos observados.",
+        "Cada serie usa su propio denominador. La latencia de proveedor incluye intentos fallidos observados. "
+        "La asignación y la notificación usan los hitos persistidos del reporte.",
         finding, data["limitations"] + f" La referencia de tamaño mínimo es {data['sample_minimum']} reportes. "
         "La comparación descriptiva conserva pendiente la acreditación del objetivo del SPEC.")
+
+
+def route_latency_table(data: dict) -> tuple[list[dict], TableGuide]:
+    """Distinguish report-level routes from individual second Gemini attempts."""
+    routes = {"groq_directo": "Groq directo", "gemini_respaldo": "Gemini de respaldo",
+              "gemini_reintento": "Gemini con reintento", "salida_protectora": "Salida protectora", "sin_traza": "Sin traza"}
+    stages = {"classification": "Recepción a clasificación", "routing": "Clasificación a asignación",
+              "notification": "Asignación a notificación", "end_to_end": "Recepción a notificación"}
+    latency = data["latency"]
+    rows = []
+    for key, route in latency.get("routes", {}).items():
+        for stage, label in stages.items():
+            if stage not in route:
+                continue
+            timing = route[stage]
+            rows.append({"Ruta": routes[key], "Tramo": label, "Reportes": route["reports"], "Observaciones (n)": timing["n"],
+                         "p50 (s)": timing["p50_s"], "p95 (s)": timing["p95_s"]})
+    retry = latency.get("gemini_retry")
+    if retry:
+        rows.append({"Ruta": "Gemini", "Tramo": "Solo segundo intento Gemini", "Reportes": retry["n"], "Observaciones (n)": retry["n"],
+                     "p50 (s)": retry["p50_s"], "p95 (s)": retry["p95_s"]})
+    return rows, TableGuide("Latencia por recorrido observado", "Percentiles muestrales en segundos y denominadores por tramo.",
+        "Las rutas se identifican por trazas válidas. La serie de reintentos incluye el segundo intento de Gemini aunque acabe en salida protectora.",
+        f"Hay {data['traces']} reportes con traza válida y {data['without_trace']} sin traza.",
+        "Las rutas sin casos o sin los hitos temporales requeridos conservan sus percentiles vacíos.")
+
+
+def deadline_table(data: dict) -> tuple[list[dict], TableGuide]:
+    result = data["notification_deadline"]
+    states = {"timely": "Notificado antes de la meta", "late": "Notificado en la meta o después",
+              "overdue_unnotified": "Sin notificar tras alcanzar la meta",
+              "waiting": "Sin notificar y aún dentro del plazo", "invalid_timing": "Cronología completa no disponible"}
+    rows = [{"Resultado": label, "Reportes": result[key]} for key, label in states.items()]
+    return rows, TableGuide("Notificación frente a la meta de tiempo", "Conteos de reportes y meta en segundos.",
+        "Los reportes que alcanzaron la meta sin notificación cuentan como incumplimientos observados.",
+        f"{result['timely']} de {result['decided']} reportes con resultado evaluable se notificaron "
+        f"en menos de {result['objective_seconds']:g} s.",
+        "Los casos aún en plazo y las cronologías inválidas se informan por separado. Los conteos corresponden al corte observado.")
 
 
 def event_table(snapshot: dict) -> tuple[list[dict], TableGuide]:

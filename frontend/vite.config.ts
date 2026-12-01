@@ -1,8 +1,10 @@
 import { defineConfig } from "vitest/config";
+import { loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
-  base: "/static/",
+export default defineConfig(({ mode }) => ({
+  // FastAPI serves the build under /static/; a standalone host (Vercel, Netlify) sets VITE_BASE=/.
+  base: loadEnv(mode, ".", "VITE_").VITE_BASE || "/static/",
   plugins: [react()],
   build: {
     rollupOptions: {
@@ -15,4 +17,4 @@ export default defineConfig({
     },
   },
   test: { environment: "jsdom", globals: true },
-});
+}));
