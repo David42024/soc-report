@@ -33,7 +33,29 @@ Los datos de trabajo (`tmp/`, `runs/`) quedan fuera del repositorio. Se regenera
 
 No hace falta ejecutar SQL a mano. Al arrancar, el contenedor ejecuta `python -m backend.manage bootstrap-cloud`. Ese comando crea las tablas, los triggers de auditoría y el primer administrador.
 
-## 3. API y frontend en Render
+## 3. API y frontend en Vercel (despliegue actual)
+
+Publicado en https://soc-report-router.vercel.app. El React se sirve desde la CDN de Vercel y la API FastAPI corre como función Python (`deploy/vercel/api/index.py`) con dependencias livianas (`deploy/vercel/requirements.txt`). No incluye WeasyPrint, así que la exportación a **PDF no está disponible en Vercel**; Word y Excel sí.
+
+Primera vez (crea el esquema y el administrador en Neon; la contraseña queda en `.venv/soc-runtime/access-vercel.json`, fuera de Git):
+
+```powershell
+$env:DATABASE_URL="postgresql://...neon.tech/neondb?sslmode=require"; $env:SOC_ADMIN_PASSWORD="<contraseña de 12+ caracteres>"; .\.venv\Scripts\python.exe -m backend.manage bootstrap-cloud
+```
+
+Variables del proyecto en Vercel (`vercel env add NOMBRE production`): `DATABASE_URL`, `JWT_SECRET`, `OPERATOR_TOKEN`, `CLASSIFIER_MODE=demo`, `ROUTER_MODE=local`, `LEGACY_OPERATOR_ENABLED=false` y, para el chatbot, `GROQ_API_KEY` y `GEMINI_API_KEY`.
+
+El `vercel.json` de la raíz desactiva los despliegues automáticos desde GitHub: la raíz del repositorio incluye Streamlit y las dependencias de entrenamiento, que no caben en una función de Vercel. Cada versión se publica desde `.vercel-build` con la CLI:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.build_vercel
+```
+
+```powershell
+cd .vercel-build; vercel deploy --prod
+```
+
+## 3b. Alternativa: API y frontend en Render
 
 1. En Render, abre **New → Blueprint** y elige el repositorio. Render lee el archivo `render.yaml`.
 2. Completa las variables que el asistente solicita:

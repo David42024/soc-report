@@ -464,6 +464,12 @@ function UsersPanel({ token, language, onError }: PanelProps) {
   </section>;
 }
 
+/** First block of a UUID, with the full value available on hover and to copy. */
+function ShortId({ value }: { value: string }) {
+  const short = /^[0-9a-f]{8}-/i.test(value) ? value.slice(0, 8) : value;
+  return <code className="identifier short-id" title={value}>{short}{short !== value && <span className="sr-only">{value.slice(8)}</span>}</code>;
+}
+
 function AuditPanel({token, language, onError}: PanelProps) {
   const [rows, setRows] = useState<Audit[]>([]);
   const [busy, setBusy] = useState(false);
@@ -502,12 +508,13 @@ function AuditPanel({token, language, onError}: PanelProps) {
     {busy && !rows.length && <LoadingBlock label={s("Cargando auditoría…", "Loading audit log…")} />}
     {!busy && !rows.length && <EmptyState>{s("No hay registros para estos filtros.", "No entries match these filters.")}</EmptyState>}
     {rows.length > 0 && <DataTable className="audit-table" label={s("Registros de auditoría", "Audit entries")}><table><thead><tr>{[s("Fecha", "Date"),s("Usuario", "User"),s("Rol", "Role"),s("Acción", "Action"),s("Módulo", "Module"),"IP",s("Fase", "Phase"),s("Resultado", "Outcome"),"HTTP",s("Solicitud", "Request")].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.id}>
-      <td className="timestamp">{peruDateTime(row.occurred_at, language)}</td><td className="identifier">{row.user_id}</td>
+      <td className="timestamp">{peruDateTime(row.occurred_at, language)}</td>
+      <td>{row.username ? <span title={row.user_id}>{row.username}</span> : <ShortId value={row.user_id} />}</td>
       <td><Badge tone={row.role === "administrador" ? "info" : "neutral"}>{row.role}</Badge></td>
       <td>{row.action}</td><td>{row.module}</td><td>{row.ip}</td>
       <td><Badge tone={phaseTones[row.phase]}>{row.phase}</Badge></td>
       <td>{row.outcome ? <Badge tone={outcomeTones[row.outcome]}>{row.outcome}</Badge> : "—"}</td>
-      <td>{row.status_code ?? "—"}</td><td className="identifier">{row.request_id || "—"}</td>
+      <td>{row.status_code ?? "—"}</td><td>{row.request_id ? <ShortId value={row.request_id} /> : "—"}</td>
     </tr>)}</tbody></table></DataTable>}
     {more && <button className="next" disabled={busy} onClick={() => load(true)}>{s("Cargar anteriores", "Load older entries")}</button>}
   </section>;

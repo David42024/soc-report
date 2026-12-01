@@ -346,7 +346,11 @@ tbody tr:hover { background: var(--subtle); }
 .health-card h4 { margin-bottom: var(--space-2); overflow-wrap: anywhere; }
 .health-card p { overflow-wrap: anywhere; }
 .user-identity { display: grid; justify-items: start; gap: var(--space-1); overflow-wrap: anywhere; }
-.audit-table table { min-width: 55rem; }
+.audit-table table { min-width: 62rem; }
+.audit-table th, .audit-table td { white-space: nowrap; overflow-wrap: normal; vertical-align: middle; }
+.audit-table td:nth-child(4), .audit-table td:nth-child(5) { white-space: normal; overflow-wrap: break-word; min-width: 7rem; max-width: 16rem; }
+.audit-table .badge { white-space: nowrap; }
+.short-id { cursor: help; background: none; padding: 0; }
 @container (max-width: 44rem) {
   .impact-charts { grid-template-columns: minmax(0, 1fr); }
   .user-row { grid-template-columns: 1fr; }

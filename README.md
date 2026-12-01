@@ -4,11 +4,11 @@ Plataforma local de clasificación y enrutamiento de reportes. El formulario Rea
 
 ## Despliegue público
 
-La aplicación React + FastAPI se publica en Render, PostgreSQL en Neon y el motor Streamlit en Streamlit Community Cloud. Para ello se usan `Dockerfile`, `render.yaml`, `packages.txt` y `.streamlit/secrets.toml.example`. Los pasos y las variables están en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
+La aplicación React + FastAPI está publicada en Vercel (función Python) con PostgreSQL en Neon. El motor Streamlit se publica en Streamlit Community Cloud. Como alternativa a Vercel, `Dockerfile` y `render.yaml` permiten usar Render. Los pasos y las variables están en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 | Servicio | URL |
 |---|---|
-| Sistema SOC (React + API) | _pendiente: URL de Render_ |
+| Sistema SOC (React + API) | https://soc-report-router.vercel.app |
 | Motor analítico Streamlit | _pendiente: URL de Streamlit Cloud_ |
 | Código y datos | https://github.com/David42024/soc-report |
 
