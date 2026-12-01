@@ -1,5 +1,5 @@
-# Runtime of the FastAPI API only. Streamlit, training and WeasyPrint (PDF) are left out
-# to stay within Vercel's function size limit; Word and Excel exports keep working.
+# Runtime of the FastAPI API only. Streamlit and training libraries are left out to stay
+# within Vercel's function size limit. PDF exports use fpdf2 (pure Python).
 fastapi==0.162.0
 starlette==1.10.0
 httpx==0.28.1
@@ -13,5 +13,9 @@ PyJWT==2.15.1
 redis==6.4.0
 python-docx==1.2.0
 openpyxl==3.1.5
+fpdf2==2.8.3
+fonttools==4.68.0
+Pillow==13.0.0
+defusedxml==0.7.1
 numpy==2.5.4
 PyYAML==6.0.3
